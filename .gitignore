@@ -5,8 +5,7 @@
 
 # Folders excluded from repository (per project decision)
 docs/
-deploy/
-web/
+mobile/
 
 # Credentials & secrets
 *.pem

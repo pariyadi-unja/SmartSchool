@@ -1,0 +1,85 @@
+:root {
+  color-scheme: dark;
+  --ink: #f4efe3;
+  --muted: #a7a294;
+  --accent: #f2bb49;
+  --bg: #0c1110;
+  --panel: #151a19;
+  --line: #2c3532;
+  --ok: #7fc98a;
+  --bad: #e5847a;
+  --warn: #e8c56d;
+  background: var(--bg);
+  color: var(--ink);
+  font-family: ui-sans-serif, system-ui, "Segoe UI", sans-serif;
+}
+
+* { box-sizing: border-box; }
+body { margin: 0; min-height: 100vh; }
+a { color: inherit; text-decoration: none; }
+h1 { font-size: 1.5rem; font-weight: 650; margin: 0; }
+h2 { font-size: 1rem; font-weight: 650; margin: 0; }
+.muted { color: var(--muted); }
+
+.shell { display: grid; grid-template-columns: 230px 1fr; min-height: 100vh; }
+.sidebar { border-right: 1px solid var(--line); padding: 1.4rem 1rem; position: sticky; top: 0; height: 100vh; overflow: auto; }
+.brand { color: var(--accent); font-size: 0.72rem; font-weight: 800; letter-spacing: 0.2em; margin: 0 0 1.2rem; }
+.sidebar nav { display: flex; flex-direction: column; gap: 2px; }
+.sidebar nav a { border-radius: 8px; color: var(--muted); font-size: 0.88rem; padding: 0.5rem 0.7rem; }
+.sidebar nav a:hover { background: var(--panel); color: var(--ink); }
+.sidebar nav a.active { background: var(--panel); color: var(--accent); }
+
+.main { min-width: 0; }
+.topbar { align-items: center; border-bottom: 1px solid var(--line); display: flex; justify-content: space-between; padding: 1.1rem 2rem; }
+.who { align-items: center; display: flex; gap: 1rem; font-size: 0.85rem; }
+.page { display: flex; flex-direction: column; gap: 1.2rem; padding: 1.5rem 2rem 3rem; }
+.page.center { align-items: center; justify-content: center; min-height: 100vh; }
+
+.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 1.2rem; }
+.panelHead { align-items: center; display: flex; justify-content: space-between; margin-bottom: 1rem; }
+
+table { border-collapse: collapse; font-size: 0.88rem; width: 100%; }
+th { color: var(--muted); font-size: 0.72rem; letter-spacing: 0.08em; text-transform: uppercase; text-align: left; }
+th, td { border-bottom: 1px solid var(--line); padding: 0.55rem 0.6rem; vertical-align: top; }
+tr:last-child td { border-bottom: 0; }
+td .muted { font-size: 0.78rem; }
+
+.btn { background: var(--accent); border: 0; border-radius: 8px; color: #141310; cursor: pointer; font-size: 0.85rem; font-weight: 700; padding: 0.5rem 0.9rem; }
+.btn:hover { filter: brightness(1.08); }
+.btn:disabled { cursor: not-allowed; opacity: 0.5; }
+.btn.ghost { background: transparent; border: 1px solid var(--line); color: var(--ink); }
+.btn.small { font-size: 0.75rem; padding: 0.3rem 0.6rem; }
+.btn.active { outline: 2px solid var(--accent); }
+
+.field { display: flex; flex-direction: column; gap: 0.3rem; font-size: 0.8rem; }
+.field > span { color: var(--muted); }
+input, select, textarea {
+  background: var(--bg); border: 1px solid var(--line); border-radius: 8px; color: var(--ink);
+  font: inherit; padding: 0.5rem 0.6rem; width: 100%;
+}
+input:focus, select:focus, textarea:focus { border-color: var(--accent); outline: none; }
+.formGrid { display: grid; gap: 0.9rem; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); }
+.formGrid .btn { align-self: end; }
+
+.notice { border: 1px solid var(--line); border-left-width: 3px; border-radius: 8px; font-size: 0.85rem; margin: 0; padding: 0.6rem 0.8rem; }
+.notice.error { border-left-color: var(--bad); color: var(--bad); }
+.notice.ok { border-left-color: var(--ok); color: var(--ok); }
+
+.badge { border: 1px solid var(--line); border-radius: 999px; display: inline-block; font-size: 0.72rem; padding: 0.1rem 0.55rem; }
+.badge.ok { border-color: var(--ok); color: var(--ok); }
+.badge.warn { border-color: var(--warn); color: var(--warn); }
+.badge.bad { border-color: var(--bad); color: var(--bad); }
+.badge.info { border-color: var(--accent); color: var(--accent); }
+
+.cards { display: grid; gap: 1rem; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 1rem; }
+.card .big { font-size: 1.9rem; font-weight: 700; margin: 0.2rem 0; }
+
+.attendBtns { display: flex; gap: 4px; }
+.attendBtns .btn { min-width: 34px; }
+
+@media (max-width: 900px) {
+  .shell { grid-template-columns: 1fr; }
+  .sidebar { border-right: 0; height: auto; position: static; }
+  .topbar, .page { padding-left: 1rem; padding-right: 1rem; }
+}
