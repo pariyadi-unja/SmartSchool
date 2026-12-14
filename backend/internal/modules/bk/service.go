@@ -88,10 +88,10 @@ func (s *Service) fillCounselingNames(ctx context.Context, tenantID string, reco
 }
 
 func (s *Service) ListCounseling(ctx context.Context, tenantID, studentID string) ([]CounselingRecord, error) {
-	condition := ""
+	condition := " WHERE c.tenant_id = $1::uuid"
 	args := []any{tenantID}
 	if studentID != "" {
-		condition = " WHERE c.tenant_id = $1::uuid AND c.student_id = $2::uuid"
+		condition += " AND c.student_id = $2::uuid"
 		args = append(args, studentID)
 	}
 	rows, err := s.db.Query(ctx, `
@@ -195,10 +195,10 @@ func (s *Service) fillPointNames(ctx context.Context, tenantID string, record *P
 }
 
 func (s *Service) ListPoints(ctx context.Context, tenantID, studentID string) ([]PointRecord, error) {
-	condition := ""
+	condition := " WHERE p.tenant_id = $1::uuid"
 	args := []any{tenantID}
 	if studentID != "" {
-		condition = " WHERE p.tenant_id = $1::uuid AND p.student_id = $2::uuid"
+		condition += " AND p.student_id = $2::uuid"
 		args = append(args, studentID)
 	}
 	rows, err := s.db.Query(ctx, `
