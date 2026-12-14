@@ -1,0 +1,12 @@
+DROP TABLE IF EXISTS letters;
+DROP TABLE IF EXISTS canteen_sales;
+DROP TABLE IF EXISTS canteen_products;
+DROP TABLE IF EXISTS book_loans;
+DROP TABLE IF EXISTS books;
+DROP TABLE IF EXISTS visitor_logs;
+DROP TABLE IF EXISTS teaching_documents;
+DROP TABLE IF EXISTS ppdb_quotas;
+DROP TABLE IF EXISTS extracurricular_attendance;
+DROP TABLE IF EXISTS extracurricular_members;
+DROP TABLE IF EXISTS extracurriculars;
+DROP TABLE IF EXISTS leave_requests;

@@ -161,4 +161,59 @@ func RegisterAdminRoutes(api *echo.Group, h *Handler) {
 	admin.GET("", h.list)
 	admin.PATCH("/:id/status", h.setStatus)
 	admin.POST("/:id/onboard", h.onboard)
+	admin.GET("/quotas", h.listQuotas)
+	admin.PUT("/quotas", h.setQuota)
+	admin.POST("/run-selection", h.runSelection)
+}
+
+func (h *Handler) listQuotas(c echo.Context) error {
+	claims, err := identity.ClaimsFrom(c)
+	if err != nil {
+		return err
+	}
+	items, err := h.service.ListQuotas(c.Request().Context(), claims.TenantID)
+	if err != nil {
+		return echo.NewHTTPError(http.StatusInternalServerError, "operation failed")
+	}
+	return c.JSON(http.StatusOK, map[string]any{"items": items})
+}
+
+type quotaRequest struct {
+	TargetGrade int `json:"target_grade"`
+	Quota       int `json:"quota"`
+}
+
+func (h *Handler) setQuota(c echo.Context) error {
+	claims, err := identity.ClaimsFrom(c)
+	if err != nil {
+		return err
+	}
+	var req quotaRequest
+	if err := c.Bind(&req); err != nil {
+		return echo.NewHTTPError(http.StatusBadRequest, "invalid request body")
+	}
+	if err := h.service.SetQuota(c.Request().Context(), claims.TenantID, req.TargetGrade, req.Quota); err != nil {
+		return echo.NewHTTPError(http.StatusBadRequest, err.Error())
+	}
+	return c.JSON(http.StatusOK, map[string]string{"status": "saved"})
+}
+
+type selectionRequest struct {
+	TargetGrade int `json:"target_grade"`
+}
+
+func (h *Handler) runSelection(c echo.Context) error {
+	claims, err := identity.ClaimsFrom(c)
+	if err != nil {
+		return err
+	}
+	var req selectionRequest
+	if err := c.Bind(&req); err != nil {
+		return echo.NewHTTPError(http.StatusBadRequest, "invalid request body")
+	}
+	result, err := h.service.RunSelection(c.Request().Context(), claims.TenantID, req.TargetGrade)
+	if err != nil {
+		return echo.NewHTTPError(http.StatusBadRequest, err.Error())
+	}
+	return c.JSON(http.StatusOK, map[string]any{"selection": result})
 }

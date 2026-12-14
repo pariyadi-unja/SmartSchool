@@ -33,6 +33,9 @@ func RegisterRoutes(api *echo.Group, h *Handler) {
 	api.GET("/lms/my-submissions", h.mySubmissions, authMw)
 	api.POST("/lms/presign", h.presign, authMw)
 	api.GET("/lms/attachment-url", h.attachmentURL, authMw)
+	api.POST("/lms/teaching-assignments/:id/documents", h.addTeachingDoc, authMw, manager)
+	api.GET("/lms/teaching-assignments/:id/documents", h.listTeachingDocs, authMw)
+	api.DELETE("/lms/documents/:id", h.deleteTeachingDoc, authMw, manager)
 }
 
 type contentRequest struct {
@@ -214,6 +217,58 @@ func (h *Handler) attachmentURL(c echo.Context) error {
 		return badRequest(err)
 	}
 	return c.JSON(http.StatusOK, map[string]string{"url": url})
+}
+
+type teachingDocRequest struct {
+	Kind          string `json:"kind"`
+	Title         string `json:"title"`
+	DocDate       string `json:"doc_date"`
+	Content       string `json:"content"`
+	AttachmentKey string `json:"attachment_key"`
+}
+
+func (h *Handler) addTeachingDoc(c echo.Context) error {
+	claims, err := identity.ClaimsFrom(c)
+	if err != nil {
+		return err
+	}
+	var req teachingDocRequest
+	if err := c.Bind(&req); err != nil {
+		return echo.NewHTTPError(http.StatusBadRequest, "invalid request body")
+	}
+	doc, err := h.service.AddTeachingDoc(c.Request().Context(), claims.TenantID, c.Param("id"),
+		req.Kind, req.Title, req.DocDate, req.Content, req.AttachmentKey, claims.Subject)
+	if err != nil {
+		return badRequest(err)
+	}
+	return c.JSON(http.StatusCreated, map[string]any{"document": doc})
+}
+
+func (h *Handler) listTeachingDocs(c echo.Context) error {
+	claims, err := identity.ClaimsFrom(c)
+	if err != nil {
+		return err
+	}
+	items, err := h.service.ListTeachingDocs(c.Request().Context(), claims.TenantID,
+		c.Param("id"), c.QueryParam("kind"))
+	if err != nil {
+		return internalError(err)
+	}
+	return c.JSON(http.StatusOK, map[string]any{"items": items})
+}
+
+func (h *Handler) deleteTeachingDoc(c echo.Context) error {
+	claims, err := identity.ClaimsFrom(c)
+	if err != nil {
+		return err
+	}
+	if err := h.service.DeleteTeachingDoc(c.Request().Context(), claims.TenantID, c.Param("id")); err != nil {
+		if errors.Is(err, ErrNotFound) {
+			return echo.NewHTTPError(http.StatusNotFound, "document not found")
+		}
+		return internalError(err)
+	}
+	return c.JSON(http.StatusOK, map[string]string{"status": "deleted"})
 }
 
 func badRequest(err error) error {

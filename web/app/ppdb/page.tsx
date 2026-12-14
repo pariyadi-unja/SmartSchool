@@ -35,6 +35,45 @@ function PpdbPanel() {
   );
   const [notice, setNotice] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
 
+  const quotas = useData<{ items: { target_grade: number; quota: number }[] }>(() => api("/ppdb/quotas"), "");
+  const [quotaForm, setQuotaForm] = useState({ target_grade: 7, quota: 32 });
+  const [busy, setBusy] = useState(false);
+
+  const saveQuota = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setBusy(true);
+    setNotice(null);
+    try {
+      await api("/ppdb/quotas", { method: "PUT", body: quotaForm });
+      setNotice({ kind: "ok", text: "Kuota disimpan." });
+      quotas.reload();
+    } catch (err) {
+      setNotice({ kind: "error", text: errMsg(err) });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const runSelection = async (grade: number) => {
+    setBusy(true);
+    setNotice(null);
+    try {
+      const result = await api<{ selection: { accepted: number; rejected: number; quota: number } }>("/ppdb/run-selection", {
+        method: "POST",
+        body: { target_grade: grade },
+      });
+      setNotice({
+        kind: "ok",
+        text: `Seleksi kelas ${grade}: ${result.selection.accepted} lulus (kuota ${result.selection.quota}), ${result.selection.rejected} tidak lulus.`,
+      });
+      registrants.reload();
+    } catch (err) {
+      setNotice({ kind: "error", text: errMsg(err) });
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const act = async (id: string, next: string) => {
     setNotice(null);
     try {
@@ -52,6 +91,35 @@ function PpdbPanel() {
   };
 
   return (
+    <>
+    <Panel title="Kuota & seleksi">
+      <div className="formGrid" style={{ marginBottom: "1rem" }}>
+        <Field label="Kelas target">
+          <input type="number" min={1} max={12} value={quotaForm.target_grade}
+            onChange={(e) => setQuotaForm({ ...quotaForm, target_grade: Number(e.target.value) })} />
+        </Field>
+        <Field label="Kuota">
+          <input type="number" min={0} value={quotaForm.quota}
+            onChange={(e) => setQuotaForm({ ...quotaForm, quota: Number(e.target.value) })} />
+        </Field>
+        <button className="btn ghost" onClick={saveQuota} disabled={busy}>Simpan kuota</button>
+      </div>
+      {(quotas.data?.items ?? []).length > 0 ? (
+        <table>
+          <thead><tr><th>Kelas</th><th>Kuota</th><th></th></tr></thead>
+          <tbody>
+            {quotas.data!.items.map((q) => (
+              <tr key={q.target_grade}>
+                <td>Kelas {q.target_grade}</td>
+                <td>{q.quota}</td>
+                <td><button className="btn small" onClick={() => runSelection(q.target_grade)} disabled={busy}>Jalankan seleksi</button></td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      ) : <p className="muted" style={{ margin: 0 }}>Belum ada kuota. Atur dulu sebelum menyeleksi pendaftar berstatus diverifikasi.</p>}
+    </Panel>
+
     <Panel title="Pendaftar PPDB">
       <div className="formGrid" style={{ marginBottom: "1rem" }}>
         <Field label="Filter status">
@@ -90,6 +158,7 @@ function PpdbPanel() {
       )}
       {notice ? <Notice kind={notice.kind}>{notice.text}</Notice> : null}
     </Panel>
+    </>
   );
 }
 

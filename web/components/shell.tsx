@@ -28,7 +28,7 @@ const NAV_GROUPS: NavGroup[] = [
       { href: "/cbt", label: "CBT", roles: ["superadmin", "operator", "guru"] },
       { href: "/grades", label: "Nilai Harian", roles: ["superadmin", "operator", "guru"] },
       { href: "/report-card", label: "E-Rapor" },
-      { label: "RPP & Jurnal Guru", soon: true, roles: ["superadmin", "operator", "guru"] },
+      { href: "/teaching-log", label: "RPP & Jurnal Guru", roles: ["superadmin", "operator", "guru"] },
     ],
   },
   {
@@ -47,17 +47,17 @@ const NAV_GROUPS: NavGroup[] = [
     id: "kesiswaan", label: "Kesiswaan", icon: "heart",
     items: [
       { href: "/bk", label: "BK & Poin", roles: ["superadmin", "operator", "bk", "guru"] },
-      { label: "Perizinan & Surat", soon: true, roles: ["superadmin", "operator"] },
-      { label: "Ekstrakurikuler", soon: true, roles: ["superadmin", "operator"] },
+      { href: "/leave", label: "Perizinan", roles: ["superadmin", "operator", "guru"] },
+      { href: "/extracurricular", label: "Ekstrakurikuler", roles: ["superadmin", "operator"] },
     ],
   },
   {
     id: "operasional", label: "Operasional", icon: "grid",
     items: [
-      { label: "Buku Tamu Digital", soon: true, roles: ["superadmin", "operator"] },
-      { label: "Perpustakaan", soon: true, roles: ["superadmin", "operator"] },
-      { label: "Kasir Kantin", soon: true, roles: ["superadmin", "operator", "bendahara"] },
-      { label: "Surat & Arsip", soon: true, roles: ["superadmin", "operator"] },
+      { href: "/visitors", label: "Buku Tamu Digital", roles: ["superadmin", "operator"] },
+      { href: "/library", label: "Perpustakaan", roles: ["superadmin", "operator"] },
+      { href: "/canteen", label: "Kasir Kantin", roles: ["superadmin", "operator", "bendahara"] },
+      { href: "/letters", label: "Surat & Arsip", roles: ["superadmin", "operator"] },
     ],
   },
   {
@@ -71,7 +71,7 @@ const NAV_GROUPS: NavGroup[] = [
     id: "ppdb", label: "PPDB", icon: "inbox",
     items: [
       { href: "/ppdb", label: "Pendaftar", roles: ["superadmin", "operator"] },
-      { label: "Seleksi & Kuota", soon: true, roles: ["superadmin", "operator"] },
+      
     ],
   },
   {

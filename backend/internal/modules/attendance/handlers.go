@@ -54,6 +54,11 @@ func RegisterRoutes(api *echo.Group, h *Handler) {
 	notif := api.Group("/notifications", authMw)
 	notif.GET("", h.listNotifications)
 	notif.PATCH("/:id/read", h.markNotificationRead)
+
+	leaves := api.Group("/leave-requests", authMw)
+	leaves.GET("", h.listLeaves)
+	leaves.POST("", h.createLeave)
+	leaves.PATCH("/:id/decide", h.decideLeave, manager)
 }
 
 type createSessionRequest struct {
@@ -354,6 +359,84 @@ func (h *Handler) listSubmissions(c echo.Context) error {
 		return echo.NewHTTPError(http.StatusInternalServerError, "operation failed")
 	}
 	return c.JSON(http.StatusOK, result)
+}
+
+type leaveRequest struct {
+	StudentID     string `json:"student_id"`
+	Kind          string `json:"kind"`
+	StartsOn      string `json:"starts_on"`
+	EndsOn        string `json:"ends_on"`
+	Reason        string `json:"reason"`
+	AttachmentKey string `json:"attachment_key"`
+}
+
+func (h *Handler) createLeave(c echo.Context) error {
+	claims, err := identity.ClaimsFrom(c)
+	if err != nil {
+		return err
+	}
+
+	var req leaveRequest
+	if err := c.Bind(&req); err != nil {
+		return echo.NewHTTPError(http.StatusBadRequest, "invalid request body")
+	}
+
+	studentID := req.StudentID
+	if studentID == "" {
+		resolved, err := h.service.StudentIDForUser(c.Request().Context(), claims.TenantID, claims.Subject)
+		if err != nil {
+			return echo.NewHTTPError(http.StatusBadRequest, err.Error())
+		}
+		studentID = resolved
+	}
+
+	leave, err := h.service.CreateLeave(c.Request().Context(), claims.TenantID, studentID,
+		req.Kind, req.StartsOn, req.EndsOn, req.Reason, req.AttachmentKey, claims.Subject)
+	if err != nil {
+		return echo.NewHTTPError(http.StatusBadRequest, err.Error())
+	}
+
+	h.record(c, claims, "leave_requested", "leave_request", leave.ID,
+		audit.MapString("kind", req.Kind, "starts_on", req.StartsOn, "ends_on", req.EndsOn))
+	return c.JSON(http.StatusCreated, map[string]any{"leave": leave})
+}
+
+func (h *Handler) listLeaves(c echo.Context) error {
+	claims, err := identity.ClaimsFrom(c)
+	if err != nil {
+		return err
+	}
+	items, err := h.service.ListLeaves(c.Request().Context(), claims.TenantID,
+		c.QueryParam("student_id"), c.QueryParam("status"))
+	if err != nil {
+		return echo.NewHTTPError(http.StatusInternalServerError, "operation failed")
+	}
+	return c.JSON(http.StatusOK, map[string]any{"items": items})
+}
+
+type decideLeaveRequest struct {
+	Status string `json:"status"`
+}
+
+func (h *Handler) decideLeave(c echo.Context) error {
+	claims, err := identity.ClaimsFrom(c)
+	if err != nil {
+		return err
+	}
+	var req decideLeaveRequest
+	if err := c.Bind(&req); err != nil {
+		return echo.NewHTTPError(http.StatusBadRequest, "invalid request body")
+	}
+
+	applied, err := h.service.DecideLeave(c.Request().Context(), claims.TenantID,
+		c.Param("id"), req.Status, claims.Subject)
+	if err != nil {
+		return echo.NewHTTPError(http.StatusBadRequest, err.Error())
+	}
+
+	h.record(c, claims, "leave_decided", "leave_request", c.Param("id"),
+		audit.MapString("status", req.Status, "records_applied", itoa(applied)))
+	return c.JSON(http.StatusOK, map[string]any{"status": req.Status, "records_applied": applied})
 }
 
 func (h *Handler) record(c echo.Context, claims *auth.AccessClaims, action, entityType, entityID string, changes map[string]any) {

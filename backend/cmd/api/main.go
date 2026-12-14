@@ -15,9 +15,11 @@ import (
 	"github.com/smartschool-id/smartschool/backend/internal/modules/audit"
 	"github.com/smartschool-id/smartschool/backend/internal/modules/bk"
 	"github.com/smartschool-id/smartschool/backend/internal/modules/cbt"
+	"github.com/smartschool-id/smartschool/backend/internal/modules/extracurricular"
 	"github.com/smartschool-id/smartschool/backend/internal/modules/finance"
 	"github.com/smartschool-id/smartschool/backend/internal/modules/identity"
 	"github.com/smartschool-id/smartschool/backend/internal/modules/lms"
+	"github.com/smartschool-id/smartschool/backend/internal/modules/operations"
 	"github.com/smartschool-id/smartschool/backend/internal/modules/notifications"
 	"github.com/smartschool-id/smartschool/backend/internal/modules/people"
 	"github.com/smartschool-id/smartschool/backend/internal/modules/ppdb"
@@ -127,6 +129,8 @@ func main() {
 	ppdbAdminHandler := ppdb.NewHandler(ppdbService, issuer, redisClient)
 	ppdbPublicHandler := ppdb.NewHandler(ppdbService, issuer, redisClient)
 	financeHandler := finance.NewHandler(finance.NewService(db), issuer)
+	extracurricularHandler := extracurricular.NewHandler(extracurricular.NewService(db), issuer)
+	operationsHandler := operations.NewHandler(operations.NewService(db), issuer)
 	bkHandler := bk.NewHandler(bk.NewService(db), issuer)
 
 	server := httpserver.New(httpserver.Deps{
@@ -147,6 +151,8 @@ func main() {
 		FinanceRoute:    financeHandler,
 		BkRoute:         bkHandler,
 		AuditRoute:      audit.NewHandler(auditService),
+		ExtracurricularRoute: extracurricularHandler,
+		OperationsRoute: operationsHandler,
 		Issuer:          issuer,
 		BuildSHA:        BuildSHA,
 	})
