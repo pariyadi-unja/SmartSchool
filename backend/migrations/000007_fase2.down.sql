@@ -1,0 +1,11 @@
+DROP TABLE IF EXISTS point_records;
+DROP TABLE IF EXISTS counseling_records;
+DROP TABLE IF EXISTS payments;
+DROP TABLE IF EXISTS invoices;
+DROP TABLE IF EXISTS ppdb_registrants;
+DROP TABLE IF EXISTS exam_participants;
+DROP TABLE IF EXISTS exam_questions;
+DROP TABLE IF EXISTS exams;
+DROP TABLE IF EXISTS assignment_submissions;
+DROP TABLE IF EXISTS assignments;
+DROP TABLE IF EXISTS materials;

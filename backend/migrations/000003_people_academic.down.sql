@@ -1,0 +1,9 @@
+DROP TABLE IF EXISTS schedules;
+DROP TABLE IF EXISTS teaching_assignments;
+DROP TABLE IF EXISTS student_enrollments;
+DROP TABLE IF EXISTS class_groups;
+DROP TABLE IF EXISTS subjects;
+DROP TABLE IF EXISTS student_guardians;
+DROP TABLE IF EXISTS guardians;
+DROP TABLE IF EXISTS teachers;
+DROP TABLE IF EXISTS students;

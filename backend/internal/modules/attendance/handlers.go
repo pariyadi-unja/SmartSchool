@@ -1,0 +1,403 @@
+package attendance
+
+import (
+	"errors"
+	"fmt"
+	"net/http"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/labstack/echo/v4"
+
+	"github.com/smartschool-id/smartschool/backend/internal/modules/audit"
+	"github.com/smartschool-id/smartschool/backend/internal/modules/identity"
+	"github.com/smartschool-id/smartschool/backend/internal/modules/notifications"
+	"github.com/smartschool-id/smartschool/backend/internal/platform/auth"
+)
+
+type Handler struct {
+	service       *Service
+	issuer        *auth.TokenIssuer
+	audit         *audit.Service
+	notifications *notifications.Service
+}
+
+func NewHandler(service *Service, issuer *auth.TokenIssuer, auditSvc *audit.Service, notifSvc *notifications.Service) *Handler {
+	return &Handler{service: service, issuer: issuer, audit: auditSvc, notifications: notifSvc}
+}
+
+// RegisterRoutes mounts attendance endpoints.
+func RegisterRoutes(api *echo.Group, h *Handler) {
+	authMw := identity.AuthMiddleware(h.issuer)
+	manager := identity.RequireRoles("superadmin", "operator", "guru")
+
+	sessions := api.Group("/attendance/sessions", authMw)
+	sessions.POST("", h.createSession, manager)
+	sessions.GET("/:id", h.sessionDetail)
+	sessions.POST("/:id/records/bulk", h.bulkRecords, manager)
+
+	records := api.Group("/attendance/records", authMw)
+	records.PATCH("/:id", h.changeRecord, manager)
+
+	summary := api.Group("/attendance/summary", authMw)
+	summary.GET("", h.summary)
+	summary.GET("/export", h.exportSummary)
+
+	submissions := api.Group("/attendance/submissions", authMw)
+	submissions.POST("", h.createSubmission)
+	submissions.GET("/mine", h.mySubmissions)
+	submissions.PATCH("/:id/photo", h.confirmPhoto)
+	submissions.GET("", h.listSubmissions, manager)
+
+	notif := api.Group("/notifications", authMw)
+	notif.GET("", h.listNotifications)
+	notif.PATCH("/:id/read", h.markNotificationRead)
+}
+
+type createSessionRequest struct {
+	ClassGroupID string `json:"class_group_id"`
+	Date         string `json:"date"`
+}
+
+func (h *Handler) createSession(c echo.Context) error {
+	claims, err := identity.ClaimsFrom(c)
+	if err != nil {
+		return err
+	}
+
+	var req createSessionRequest
+	if err := c.Bind(&req); err != nil || req.ClassGroupID == "" {
+		return echo.NewHTTPError(http.StatusBadRequest, "class_group_id is required")
+	}
+	if req.Date == "" {
+		req.Date = LocalDate(timeNow())
+	}
+
+	session, err := h.service.GetOrCreateSession(c.Request().Context(), claims.TenantID,
+		req.ClassGroupID, req.Date, claims.Subject)
+	if err != nil {
+		if errors.Is(err, ErrNotFound) {
+			return echo.NewHTTPError(http.StatusNotFound, "class group not found")
+		}
+		return echo.NewHTTPError(http.StatusBadRequest, err.Error())
+	}
+
+	h.record(c, claims, "attendance_session_opened", "attendance_session", session.ID,
+		audit.MapString("date", session.SessionDate))
+	return c.JSON(http.StatusCreated, map[string]any{"session": session})
+}
+
+func (h *Handler) sessionDetail(c echo.Context) error {
+	claims, err := identity.ClaimsFrom(c)
+	if err != nil {
+		return err
+	}
+
+	detail, err := h.service.SessionDetail(c.Request().Context(), claims.TenantID, c.Param("id"))
+	if err != nil {
+		if errors.Is(err, ErrNotFound) {
+			return echo.NewHTTPError(http.StatusNotFound, "session not found")
+		}
+		return echo.NewHTTPError(http.StatusInternalServerError, "operation failed")
+	}
+	return c.JSON(http.StatusOK, detail)
+}
+
+type bulkRecordsRequest struct {
+	Entries []BulkRecordInput `json:"entries"`
+}
+
+func (h *Handler) bulkRecords(c echo.Context) error {
+	claims, err := identity.ClaimsFrom(c)
+	if err != nil {
+		return err
+	}
+
+	var req bulkRecordsRequest
+	if err := c.Bind(&req); err != nil || len(req.Entries) == 0 {
+		return echo.NewHTTPError(http.StatusBadRequest, "entries are required")
+	}
+
+	set, err := h.service.BulkSetRecords(c.Request().Context(), claims.TenantID,
+		c.Param("id"), claims.Subject, req.Entries)
+	if err != nil {
+		switch {
+		case errors.Is(err, ErrInvalidStatus):
+			return echo.NewHTTPError(http.StatusBadRequest, err.Error())
+		case errors.Is(err, ErrNotEnrolled):
+			return echo.NewHTTPError(http.StatusBadRequest, err.Error())
+		default:
+			return echo.NewHTTPError(http.StatusInternalServerError, "operation failed")
+		}
+	}
+
+	// Queue guardian notifications for every student marked absent (alpa).
+	detail, detailErr := h.service.SessionDetail(c.Request().Context(), claims.TenantID, c.Param("id"))
+	if detailErr == nil {
+		date := detail.Session.SessionDate
+		absentIDs := make([]string, 0)
+		for _, entry := range req.Entries {
+			if entry.Status == "absent" {
+				absentIDs = append(absentIDs, entry.StudentID)
+			}
+		}
+		if len(absentIDs) > 0 {
+			if _, err := h.notifications.NotifyAbsences(c.Request().Context(), claims.TenantID, absentIDs, date); err != nil {
+				c.Logger().Warn("queue absence notifications failed", "error", err)
+			}
+		}
+		_ = date
+	}
+
+	h.record(c, claims, "attendance_records_set", "attendance_session", c.Param("id"),
+		audit.MapString("count", itoa(set)))
+	return c.JSON(http.StatusOK, map[string]int{"records": set})
+}
+
+type changeRecordRequest struct {
+	Status string `json:"status"`
+}
+
+func (h *Handler) changeRecord(c echo.Context) error {
+	claims, err := identity.ClaimsFrom(c)
+	if err != nil {
+		return err
+	}
+
+	var req changeRecordRequest
+	if err := c.Bind(&req); err != nil {
+		return echo.NewHTTPError(http.StatusBadRequest, "invalid request body")
+	}
+
+	if err := h.service.ChangeRecord(c.Request().Context(), claims.TenantID,
+		c.Param("id"), req.Status, claims.Subject); err != nil {
+		switch {
+		case errors.Is(err, ErrInvalidStatus):
+			return echo.NewHTTPError(http.StatusBadRequest, err.Error())
+		case errors.Is(err, ErrNotFound):
+			return echo.NewHTTPError(http.StatusNotFound, "record not found")
+		default:
+			return echo.NewHTTPError(http.StatusInternalServerError, "operation failed")
+		}
+	}
+
+	h.record(c, claims, "attendance_record_changed", "attendance_record", c.Param("id"),
+		audit.MapString("status", req.Status))
+	return c.JSON(http.StatusOK, map[string]string{"status": req.Status})
+}
+
+func (h *Handler) summary(c echo.Context) error {
+	claims, err := identity.ClaimsFrom(c)
+	if err != nil {
+		return err
+	}
+
+	classGroupID := c.QueryParam("class_group_id")
+	month := c.QueryParam("month")
+	if classGroupID == "" || month == "" {
+		return echo.NewHTTPError(http.StatusBadRequest, "class_group_id and month (YYYY-MM) are required")
+	}
+
+	summary, err := h.service.MonthlySummary(c.Request().Context(), claims.TenantID, classGroupID, month)
+	if err != nil {
+		return echo.NewHTTPError(http.StatusInternalServerError, "operation failed")
+	}
+
+	effectiveDays, err := h.service.calendar.EffectiveDaysInMonth(c.Request().Context(), claims.TenantID, month)
+	if err != nil {
+		effectiveDays = 0
+	}
+	return c.JSON(http.StatusOK, map[string]any{"items": summary, "effective_days": effectiveDays})
+}
+
+func (h *Handler) exportSummary(c echo.Context) error {
+	claims, err := identity.ClaimsFrom(c)
+	if err != nil {
+		return err
+	}
+
+	classGroupID := c.QueryParam("class_group_id")
+	month := c.QueryParam("month")
+	if classGroupID == "" || month == "" {
+		return echo.NewHTTPError(http.StatusBadRequest, "class_group_id and month (YYYY-MM) are required")
+	}
+
+	summary, err := h.service.MonthlySummary(c.Request().Context(), claims.TenantID, classGroupID, month)
+	if err != nil {
+		return echo.NewHTTPError(http.StatusInternalServerError, "operation failed")
+	}
+	effectiveDays, _ := h.service.calendar.EffectiveDaysInMonth(c.Request().Context(), claims.TenantID, month)
+
+	var builder strings.Builder
+	builder.WriteString("NIS;Nama;Hadir;Izin;Sakit;Alpa;Hari Efektif;Persentase Kehadiran\n")
+	for _, row := range summary {
+		denominator := row.Present + row.Permission + row.Sick + row.Absent
+		percent := "0%"
+		if denominator > 0 {
+			percent = fmt.Sprintf("%.1f%%", float64(row.Present)/float64(denominator)*100)
+		}
+		builder.WriteString(fmt.Sprintf("%s;%s;%d;%d;%d;%d;%d;%s\n",
+			row.NIS, row.FullName, row.Present, row.Permission, row.Sick, row.Absent, effectiveDays, percent))
+	}
+
+	c.Response().Header().Set(echo.HeaderContentType, "text/csv; charset=utf-8")
+	c.Response().Header().Set(echo.HeaderContentDisposition,
+		fmt.Sprintf("attachment; filename=\"rekap-presensi-%s.csv\"", month))
+	return c.String(http.StatusOK, builder.String())
+}
+
+type submissionRequest struct {
+	ClientSubmissionID string     `json:"client_submission_id"`
+	StudentID          string     `json:"student_id"`
+	Latitude           float64    `json:"latitude"`
+	Longitude          float64    `json:"longitude"`
+	AccuracyM          float64    `json:"accuracy_m"`
+	MockLocation       bool       `json:"mock_location"`
+	ClientCreatedAt    *time.Time `json:"client_created_at"`
+}
+
+func (h *Handler) createSubmission(c echo.Context) error {
+	claims, err := identity.ClaimsFrom(c)
+	if err != nil {
+		return err
+	}
+
+	var req submissionRequest
+	if err := c.Bind(&req); err != nil {
+		return echo.NewHTTPError(http.StatusBadRequest, "invalid request body")
+	}
+
+	submission, err := h.service.CreateSubmission(c.Request().Context(), claims.TenantID, CreateSubmissionInput{
+		ClientSubmissionID: req.ClientSubmissionID,
+		UserID:             claims.Subject,
+		StudentID:          req.StudentID,
+		Latitude:           req.Latitude,
+		Longitude:          req.Longitude,
+		AccuracyM:          req.AccuracyM,
+		MockLocation:       req.MockLocation,
+		ClientCreatedAt:    req.ClientCreatedAt,
+	})
+	if err != nil {
+		return echo.NewHTTPError(http.StatusBadRequest, err.Error())
+	}
+
+	if !submission.Duplicate {
+		h.record(c, claims, "attendance_submitted", "attendance_submission", submission.ID,
+			audit.MapString("result", submission.Result, "method", submission.Method))
+	}
+	status := http.StatusCreated
+	if submission.Duplicate {
+		status = http.StatusOK
+	}
+	return c.JSON(status, map[string]any{"submission": submission})
+}
+
+func (h *Handler) confirmPhoto(c echo.Context) error {
+	claims, err := identity.ClaimsFrom(c)
+	if err != nil {
+		return err
+	}
+
+	submission, err := h.service.ConfirmPhoto(c.Request().Context(), claims.TenantID, c.Param("id"))
+	if err != nil {
+		if errors.Is(err, ErrNotFound) {
+			return echo.NewHTTPError(http.StatusNotFound, "submission not found")
+		}
+		return echo.NewHTTPError(http.StatusBadRequest, err.Error())
+	}
+	return c.JSON(http.StatusOK, map[string]any{"submission": submission})
+}
+
+func (h *Handler) mySubmissions(c echo.Context) error {
+	claims, err := identity.ClaimsFrom(c)
+	if err != nil {
+		return err
+	}
+
+	limit := parseInt(c.QueryParam("limit"), 30)
+	items, err := h.service.MySubmissions(c.Request().Context(), claims.TenantID, claims.Subject, limit)
+	if err != nil {
+		return echo.NewHTTPError(http.StatusInternalServerError, "operation failed")
+	}
+	return c.JSON(http.StatusOK, map[string]any{"items": items})
+}
+
+func (h *Handler) listSubmissions(c echo.Context) error {
+	claims, err := identity.ClaimsFrom(c)
+	if err != nil {
+		return err
+	}
+
+	limit := parseInt(c.QueryParam("limit"), 100)
+	offset := parseInt(c.QueryParam("offset"), 0)
+	result, err := h.service.ListSubmissions(c.Request().Context(), claims.TenantID,
+		c.QueryParam("date"), c.QueryParam("result"), limit, offset)
+	if err != nil {
+		return echo.NewHTTPError(http.StatusInternalServerError, "operation failed")
+	}
+	return c.JSON(http.StatusOK, result)
+}
+
+func (h *Handler) record(c echo.Context, claims *auth.AccessClaims, action, entityType, entityID string, changes map[string]any) {
+	subject := claims.Subject
+	ip := c.RealIP()
+	h.audit.Record(c.Request().Context(), audit.Entry{
+		TenantID:    claims.TenantID,
+		ActorUserID: &subject,
+		Action:      action,
+		EntityType:  entityType,
+		EntityID:    &entityID,
+		RequestID:   requestIDFrom(c),
+		IPAddress:   &ip,
+		Changes:     changes,
+	})
+}
+
+func (h *Handler) listNotifications(c echo.Context) error {
+	claims, err := identity.ClaimsFrom(c)
+	if err != nil {
+		return err
+	}
+
+	items, err := h.notifications.ListForUser(c.Request().Context(), claims.TenantID, claims.Subject, 50)
+	if err != nil {
+		return echo.NewHTTPError(http.StatusInternalServerError, "operation failed")
+	}
+	return c.JSON(http.StatusOK, map[string]any{"items": items})
+}
+
+func (h *Handler) markNotificationRead(c echo.Context) error {
+	claims, err := identity.ClaimsFrom(c)
+	if err != nil {
+		return err
+	}
+
+	if err := h.notifications.MarkRead(c.Request().Context(), claims.TenantID, claims.Subject, c.Param("id")); err != nil {
+		return echo.NewHTTPError(http.StatusBadRequest, err.Error())
+	}
+	return c.JSON(http.StatusOK, map[string]string{"status": "read"})
+}
+
+func requestIDFrom(c echo.Context) string {
+	if id, ok := c.Get(echo.HeaderXRequestID).(string); ok {
+		return id
+	}
+	return ""
+}
+
+func timeNow() time.Time {
+	return time.Now()
+}
+
+func itoa(value int) string {
+	return strconv.Itoa(value)
+}
+
+func parseInt(raw string, fallback int) int {
+	value, err := strconv.Atoi(raw)
+	if err != nil || value < 0 {
+		return fallback
+	}
+	return value
+}

@@ -1,0 +1,8 @@
+DROP TABLE IF EXISTS audit_events;
+DROP TABLE IF EXISTS semesters;
+DROP TABLE IF EXISTS academic_years;
+DROP TABLE IF EXISTS user_roles;
+DROP TABLE IF EXISTS roles;
+DROP TABLE IF EXISTS users;
+DROP TABLE IF EXISTS school_profiles;
+DROP TABLE IF EXISTS tenants;
