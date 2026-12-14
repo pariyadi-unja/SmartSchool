@@ -132,10 +132,10 @@ func (s *Service) CheckStatus(ctx context.Context, tenantID, registrationNumber,
 }
 
 func (s *Service) List(ctx context.Context, tenantID, status string) ([]Registrant, error) {
-	condition := ""
+	condition := " WHERE tenant_id = $1::uuid"
 	args := []any{tenantID}
 	if status != "" {
-		condition = " WHERE status = $2"
+		condition += " AND status = $2"
 		args = append(args, status)
 	}
 	rows, err := s.db.Query(ctx, `
