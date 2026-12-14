@@ -42,8 +42,8 @@ type UpdateProfileInput struct {
 
 func (s *Service) GetProfile(ctx context.Context, tenantID string) (*Profile, error) {
 	row := s.db.QueryRow(ctx, `
-        SELECT t.name, p.npsn, p.address, p.latitude, p.longitude, p.attendance_radius_m,
-               COALESCE(p.effective_days, 31)
+        SELECT t.name, p.npsn, p.address, p.latitude, p.longitude,
+               COALESCE(p.attendance_radius_m, 100), COALESCE(p.effective_days, 31)
         FROM tenants t
         LEFT JOIN school_profiles p ON p.tenant_id = t.id
         WHERE t.id = $1::uuid`, tenantID)
