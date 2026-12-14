@@ -26,6 +26,7 @@ import (
 	"github.com/smartschool-id/smartschool/backend/internal/platform/config"
 	"github.com/smartschool-id/smartschool/backend/internal/platform/database"
 	"github.com/smartschool-id/smartschool/backend/internal/platform/httpserver"
+	"github.com/smartschool-id/smartschool/backend/internal/platform/objectstorage"
 	"github.com/smartschool-id/smartschool/backend/internal/platform/redisstore"
 )
 
@@ -73,7 +74,7 @@ func main() {
 	identityService := identity.NewService(db, redisClient, issuer)
 	identityHandler := identity.NewHandler(identityService, auditService, issuer, cfg.DefaultTenantSlug)
 
-	storage, err := attendance.OpenStorage(ctx, cfg.S3Endpoint, cfg.S3AccessKey,
+	storage, err := objectstorage.OpenStorage(ctx, cfg.S3Endpoint, cfg.S3AccessKey,
 		cfg.S3SecretKey, cfg.S3Bucket, cfg.S3UseSSL)
 	if err != nil {
 		logger.Error("connect to object storage", "error", err)
@@ -95,7 +96,7 @@ func main() {
 	notificationService := notifications.NewService(db)
 	attendanceHandler := attendance.NewHandler(attendanceService, issuer, auditService, notificationService)
 
-	lmsHandler := lms.NewHandler(lms.NewService(db), issuer)
+	lmsHandler := lms.NewHandler(lms.NewService(db, storage), issuer)
 	cbtHandler := cbt.NewHandler(cbt.NewService(db), issuer)
 	ppdbService := ppdb.NewService(db)
 	ppdbAdminHandler := ppdb.NewHandler(ppdbService, issuer, redisClient)

@@ -446,6 +446,31 @@ func (s *Service) sessionForStudent(ctx context.Context, tenantID, studentID str
 	return sessionID, nil
 }
 
+// PhotoURL issues a short-lived presigned GET URL for a stored photo.
+func (s *Service) PhotoURL(ctx context.Context, tenantID, submissionID string) (string, error) {
+	var objectKey *string
+	var photoStatus string
+	err := s.db.QueryRow(ctx, `
+        SELECT photo_object_key, photo_status FROM attendance_submissions
+        WHERE tenant_id = $1::uuid AND id = $2::uuid`,
+		tenantID, submissionID).Scan(&objectKey, &photoStatus)
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return "", ErrNotFound
+		}
+		return "", fmt.Errorf("load submission: %w", err)
+	}
+	if objectKey == nil || photoStatus != "uploaded" {
+		return "", fmt.Errorf("foto belum tersimpan untuk submission ini")
+	}
+
+	url, err := s.storage.PresignGetURL(ctx, *objectKey, 15*time.Minute)
+	if err != nil {
+		return "", err
+	}
+	return url, nil
+}
+
 func isUniqueViolation(err error) bool {
 	var pgErr interface{ SQLState() string }
 	if errors.As(err, &pgErr) {

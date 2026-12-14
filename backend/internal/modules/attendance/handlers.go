@@ -48,6 +48,7 @@ func RegisterRoutes(api *echo.Group, h *Handler) {
 	submissions.POST("", h.createSubmission)
 	submissions.GET("/mine", h.mySubmissions)
 	submissions.PATCH("/:id/photo", h.confirmPhoto)
+	submissions.GET("/:id/photo-url", h.photoURL, manager)
 	submissions.GET("", h.listSubmissions, manager)
 
 	notif := api.Group("/notifications", authMw)
@@ -321,6 +322,22 @@ func (h *Handler) mySubmissions(c echo.Context) error {
 		return echo.NewHTTPError(http.StatusInternalServerError, "operation failed")
 	}
 	return c.JSON(http.StatusOK, map[string]any{"items": items})
+}
+
+func (h *Handler) photoURL(c echo.Context) error {
+	claims, err := identity.ClaimsFrom(c)
+	if err != nil {
+		return err
+	}
+
+	url, err := h.service.PhotoURL(c.Request().Context(), claims.TenantID, c.Param("id"))
+	if err != nil {
+		if errors.Is(err, ErrNotFound) {
+			return echo.NewHTTPError(http.StatusNotFound, "submission not found")
+		}
+		return echo.NewHTTPError(http.StatusBadRequest, err.Error())
+	}
+	return c.JSON(http.StatusOK, map[string]string{"url": url})
 }
 
 func (h *Handler) listSubmissions(c echo.Context) error {

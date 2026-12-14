@@ -62,25 +62,41 @@ function SubmissionsPanel() {
         <Notice kind="error">{submissions.error}</Notice>
       ) : (
         <table>
-          <thead>
-            <tr><th>Waktu</th><th>Metode</th><th>Hasil</th><th>Jarak</th><th>Foto</th><th>Catatan</th></tr>
-          </thead>
-          <tbody>
-            {submissions.data!.items.map((submission) => (
-              <tr key={submission.id}>
-                <td>{new Date(submission.server_received_at).toLocaleString("id-ID")}</td>
-                <td>{submission.method}</td>
-                <td>
-                  <Badge kind={RESULT_BADGE[submission.result]}>{RESULT_LABEL[submission.result]}</Badge>
-                  {submission.mock_location ? <span> <Badge kind="warn">mock</Badge></span> : null}
-                </td>
-                <td>{submission.distance_m != null ? `${Math.round(submission.distance_m)} m` : "—"}</td>
-                <td>{submission.photo_status}</td>
-                <td className="muted">{submission.reject_reason ?? "—"}</td>
-              </tr>
-            ))}
-            {submissions.data!.items.length === 0 ? <tr><td colSpan={6} className="muted">Tidak ada presensi pada tanggal ini.</td></tr> : null}
-          </tbody>
+              <thead>
+                <tr><th>Waktu</th><th>Metode</th><th>Hasil</th><th>Jarak</th><th>Foto</th><th>Catatan</th></tr>
+              </thead>
+              <tbody>
+                {submissions.data!.items.map((submission) => (
+                  <tr key={submission.id}>
+                    <td>{new Date(submission.server_received_at).toLocaleString("id-ID")}</td>
+                    <td>{submission.method}</td>
+                    <td>
+                      <Badge kind={RESULT_BADGE[submission.result]}>{RESULT_LABEL[submission.result]}</Badge>
+                      {submission.mock_location ? <span> <Badge kind="warn">mock</Badge></span> : null}
+                    </td>
+                    <td>{submission.distance_m != null ? `${Math.round(submission.distance_m)} m` : "—"}</td>
+                    <td>
+                      {submission.photo_status === "uploaded" ? (
+                        <button
+                          className="btn small ghost"
+                          onClick={async () => {
+                            try {
+                              const { url } = await api<{ url: string }>(`/attendance/submissions/${submission.id}/photo-url`);
+                              window.open(url, "_blank", "noopener");
+                            } catch {
+                              /* presign expired or missing */
+                            }
+                          }}
+                        >
+                          Lihat foto
+                        </button>
+                      ) : submission.photo_status}
+                    </td>
+                    <td className="muted">{submission.reject_reason ?? "—"}</td>
+                  </tr>
+                ))}
+                {submissions.data!.items.length === 0 ? <tr><td colSpan={6} className="muted">Tidak ada presensi pada tanggal ini.</td></tr> : null}
+              </tbody>
         </table>
       )}
     </Panel>

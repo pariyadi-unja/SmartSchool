@@ -1,4 +1,4 @@
-package attendance
+package objectstorage
 
 import (
 	"context"
@@ -9,7 +9,7 @@ import (
 	"github.com/minio/minio-go/v7/pkg/credentials"
 )
 
-// Storage wraps the S3/MinIO object store used for attendance photos.
+// Storage wraps the S3/MinIO object store (attendance photos, LMS attachments).
 type Storage struct {
 	client *minio.Client
 	bucket string
@@ -53,6 +53,15 @@ func (s *Storage) PresignPutURL(ctx context.Context, key string, ttl time.Durati
 	url, err := s.client.PresignedPutObject(ctx, s.bucket, key, ttl)
 	if err != nil {
 		return "", fmt.Errorf("presign upload: %w", err)
+	}
+	return url.String(), nil
+}
+
+// PresignGetURL issues a short-lived download URL bound to one object key.
+func (s *Storage) PresignGetURL(ctx context.Context, key string, ttl time.Duration) (string, error) {
+	url, err := s.client.PresignedGetObject(ctx, s.bucket, key, ttl, nil)
+	if err != nil {
+		return "", fmt.Errorf("presign download: %w", err)
 	}
 	return url.String(), nil
 }

@@ -8,6 +8,8 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/smartschool-id/smartschool/backend/internal/platform/objectstorage"
 )
 
 var (
@@ -20,7 +22,7 @@ var (
 
 type Service struct {
 	db       *pgxpool.Pool
-	storage  *Storage
+	storage  *objectstorage.Storage
 	geo      GeoProvider
 	calendar CalendarProvider
 }
@@ -35,7 +37,7 @@ type CalendarProvider interface {
 	EffectiveDaysInMonth(ctx context.Context, tenantID, month string) (int, error)
 }
 
-func NewService(db *pgxpool.Pool, storage *Storage, geo GeoProvider, calendar CalendarProvider) *Service {
+func NewService(db *pgxpool.Pool, storage *objectstorage.Storage, geo GeoProvider, calendar CalendarProvider) *Service {
 	return &Service{db: db, storage: storage, geo: geo, calendar: calendar}
 }
 

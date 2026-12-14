@@ -31,12 +31,15 @@ func RegisterRoutes(api *echo.Group, h *Handler) {
 	api.POST("/lms/assignments/:id/submit", h.submit, authMw)
 	api.PATCH("/lms/submissions/:id/grade", h.grade, authMw, manager)
 	api.GET("/lms/my-submissions", h.mySubmissions, authMw)
+	api.POST("/lms/presign", h.presign, authMw)
+	api.GET("/lms/attachment-url", h.attachmentURL, authMw)
 }
 
 type contentRequest struct {
-	Title       string `json:"title"`
-	Description string `json:"description"`
-	DueDate     string `json:"due_date"`
+	Title         string `json:"title"`
+	Description   string `json:"description"`
+	DueDate       string `json:"due_date"`
+	AttachmentKey string `json:"attachment_key"`
 }
 
 func (h *Handler) addMaterial(c echo.Context) error {
@@ -49,7 +52,7 @@ func (h *Handler) addMaterial(c echo.Context) error {
 		return echo.NewHTTPError(http.StatusBadRequest, "invalid request body")
 	}
 	material, err := h.service.AddMaterial(c.Request().Context(), claims.TenantID,
-		c.Param("id"), req.Title, req.Description, claims.Subject)
+		c.Param("id"), req.Title, req.Description, req.AttachmentKey, claims.Subject)
 	if err != nil {
 		return badRequest(err)
 	}
@@ -78,7 +81,7 @@ func (h *Handler) addAssignment(c echo.Context) error {
 		return echo.NewHTTPError(http.StatusBadRequest, "invalid request body")
 	}
 	task, err := h.service.AddAssignment(c.Request().Context(), claims.TenantID,
-		c.Param("id"), req.Title, req.Description, req.DueDate, claims.Subject)
+		c.Param("id"), req.Title, req.Description, req.DueDate, req.AttachmentKey, claims.Subject)
 	if err != nil {
 		return badRequest(err)
 	}
@@ -98,7 +101,8 @@ func (h *Handler) listAssignments(c echo.Context) error {
 }
 
 type submitRequest struct {
-	Note string `json:"note"`
+	Note          string `json:"note"`
+	AttachmentKey string `json:"attachment_key"`
 }
 
 func (h *Handler) submit(c echo.Context) error {
@@ -116,7 +120,7 @@ func (h *Handler) submit(c echo.Context) error {
 		return echo.NewHTTPError(http.StatusBadRequest, "akun ini tidak tertaut ke siswa mana pun")
 	}
 	submission, err := h.service.SubmitAssignment(c.Request().Context(), claims.TenantID,
-		c.Param("id"), studentID, req.Note)
+		c.Param("id"), studentID, req.Note, req.AttachmentKey)
 	if err != nil {
 		return badRequest(err)
 	}
@@ -174,6 +178,42 @@ func (h *Handler) mySubmissions(c echo.Context) error {
 		return echo.NewHTTPError(http.StatusInternalServerError, err.Error())
 	}
 	return c.JSON(http.StatusOK, map[string]any{"items": items})
+}
+
+type presignRequest struct {
+	Filename string `json:"filename"`
+}
+
+func (h *Handler) presign(c echo.Context) error {
+	claims, err := identity.ClaimsFrom(c)
+	if err != nil {
+		return err
+	}
+	var req presignRequest
+	if err := c.Bind(&req); err != nil {
+		return echo.NewHTTPError(http.StatusBadRequest, "invalid request body")
+	}
+	uploadURL, key, err := h.service.PresignUpload(c.Request().Context(), claims.TenantID, req.Filename)
+	if err != nil {
+		return badRequest(err)
+	}
+	return c.JSON(http.StatusOK, map[string]string{"upload_url": uploadURL, "attachment_key": key})
+}
+
+func (h *Handler) attachmentURL(c echo.Context) error {
+	claims, err := identity.ClaimsFrom(c)
+	if err != nil {
+		return err
+	}
+	key := c.QueryParam("key")
+	if key == "" {
+		return echo.NewHTTPError(http.StatusBadRequest, "key is required")
+	}
+	url, err := h.service.AttachmentURL(c.Request().Context(), claims.TenantID, key)
+	if err != nil {
+		return badRequest(err)
+	}
+	return c.JSON(http.StatusOK, map[string]string{"url": url})
 }
 
 func badRequest(err error) error {

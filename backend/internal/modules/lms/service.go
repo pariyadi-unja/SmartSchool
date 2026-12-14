@@ -2,22 +2,62 @@ package lms
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"errors"
 	"fmt"
+	"path/filepath"
+	"strings"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/smartschool-id/smartschool/backend/internal/platform/objectstorage"
 )
 
 type Service struct {
-	db *pgxpool.Pool
+	db      *pgxpool.Pool
+	storage *objectstorage.Storage
 }
 
-func NewService(db *pgxpool.Pool) *Service {
-	return &Service{db: db}
+func NewService(db *pgxpool.Pool, storage *objectstorage.Storage) *Service {
+	return &Service{db: db, storage: storage}
 }
 
 var ErrNotFound = errors.New("not found")
+
+var attachmentExts = map[string]bool{
+	".jpg": true, ".jpeg": true, ".png": true, ".webp": true,
+	".pdf": true, ".doc": true, ".docx": true, ".xls": true, ".xlsx": true,
+	".ppt": true, ".pptx": true, ".zip": true,
+}
+
+// PresignUpload issues a presigned PUT URL for a lesson/submission attachment.
+func (s *Service) PresignUpload(ctx context.Context, tenantID, filename string) (uploadURL, objectKey string, err error) {
+	ext := strings.ToLower(filepath.Ext(filename))
+	if !attachmentExts[ext] {
+		return "", "", fmt.Errorf("tipe file tidak diizinkan")
+	}
+	raw := make([]byte, 12)
+	if _, err := rand.Read(raw); err != nil {
+		return "", "", fmt.Errorf("generate key: %w", err)
+	}
+	key := fmt.Sprintf("lms/%s/%s%s", tenantID, hex.EncodeToString(raw), ext)
+	url, err := s.storage.PresignPutURL(ctx, key, 15*time.Minute)
+	if err != nil {
+		return "", "", err
+	}
+	return url, key, nil
+}
+
+// AttachmentURL issues a short-lived presigned GET URL for an attachment key.
+func (s *Service) AttachmentURL(ctx context.Context, tenantID, key string) (string, error) {
+	if !strings.HasPrefix(key, "lms/"+tenantID+"/") {
+		return "", fmt.Errorf("key tidak valid")
+	}
+	return s.storage.PresignGetURL(ctx, key, 15*time.Minute)
+}
 
 // StudentIDForUser resolves the student linked to a login account (siswa role).
 func (s *Service) StudentIDForUser(ctx context.Context, tenantID, userID string) (string, error) {
@@ -37,24 +77,25 @@ func (s *Service) StudentIDForUser(ctx context.Context, tenantID, userID string)
 // ---------- Materi ----------
 
 type Material struct {
-	ID        string `json:"id"`
-	Title     string `json:"title"`
-	Description string `json:"description"`
-	CreatedAt string `json:"created_at"`
+	ID            string  `json:"id"`
+	Title         string  `json:"title"`
+	Description   string  `json:"description"`
+	AttachmentKey *string `json:"attachment_key"`
+	CreatedAt     string  `json:"created_at"`
 }
 
-func (s *Service) AddMaterial(ctx context.Context, tenantID, assignmentID, title, description, userID string) (*Material, error) {
+func (s *Service) AddMaterial(ctx context.Context, tenantID, assignmentID, title, description, attachmentKey, userID string) (*Material, error) {
 	if title == "" {
 		return nil, fmt.Errorf("title is required")
 	}
 	material := &Material{Title: title, Description: description}
 	err := s.db.QueryRow(ctx, `
-        INSERT INTO materials (tenant_id, teaching_assignment_id, title, description, created_by)
-        SELECT $1::uuid, $2::uuid, $3, NULLIF($4, ''), NULLIF($5, '')::uuid
+        INSERT INTO materials (tenant_id, teaching_assignment_id, title, description, attachment_key, created_by)
+        SELECT $1::uuid, $2::uuid, $3, NULLIF($4, ''), NULLIF($5, ''), NULLIF($6, '')::uuid
         WHERE EXISTS (SELECT 1 FROM teaching_assignments a
                       WHERE a.tenant_id = $1::uuid AND a.id = $2::uuid)
         RETURNING id::text, to_char(created_at, 'YYYY-MM-DD HH24:MI')`,
-		tenantID, assignmentID, title, description, userID).
+		tenantID, assignmentID, title, description, attachmentKey, userID).
 		Scan(&material.ID, &material.CreatedAt)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -67,7 +108,7 @@ func (s *Service) AddMaterial(ctx context.Context, tenantID, assignmentID, title
 
 func (s *Service) ListMaterials(ctx context.Context, tenantID, assignmentID string) ([]Material, error) {
 	rows, err := s.db.Query(ctx, `
-        SELECT id::text, title, COALESCE(description, ''), to_char(created_at, 'YYYY-MM-DD HH24:MI')
+        SELECT id::text, title, COALESCE(description, ''), attachment_key, to_char(created_at, 'YYYY-MM-DD HH24:MI')
         FROM materials
         WHERE tenant_id = $1::uuid AND teaching_assignment_id = $2::uuid
         ORDER BY created_at DESC`,
@@ -80,7 +121,7 @@ func (s *Service) ListMaterials(ctx context.Context, tenantID, assignmentID stri
 	items := []Material{}
 	for rows.Next() {
 		var material Material
-		if err := rows.Scan(&material.ID, &material.Title, &material.Description, &material.CreatedAt); err != nil {
+		if err := rows.Scan(&material.ID, &material.Title, &material.Description, &material.AttachmentKey, &material.CreatedAt); err != nil {
 			return nil, fmt.Errorf("scan material: %w", err)
 		}
 		items = append(items, material)
@@ -91,24 +132,25 @@ func (s *Service) ListMaterials(ctx context.Context, tenantID, assignmentID stri
 // ---------- Tugas ----------
 
 type Assignment struct {
-	ID          string `json:"id"`
-	Title       string `json:"title"`
-	Description string `json:"description"`
-	DueDate     string `json:"due_date"`
+	ID            string  `json:"id"`
+	Title         string  `json:"title"`
+	Description   string  `json:"description"`
+	DueDate       string  `json:"due_date"`
+	AttachmentKey *string `json:"attachment_key"`
 }
 
-func (s *Service) AddAssignment(ctx context.Context, tenantID, assignmentID, title, description, dueDate, userID string) (*Assignment, error) {
+func (s *Service) AddAssignment(ctx context.Context, tenantID, assignmentID, title, description, dueDate, attachmentKey, userID string) (*Assignment, error) {
 	if title == "" {
 		return nil, fmt.Errorf("title is required")
 	}
 	task := &Assignment{Title: title, Description: description}
 	err := s.db.QueryRow(ctx, `
-        INSERT INTO assignments (tenant_id, teaching_assignment_id, title, description, due_date, created_by)
-        SELECT $1::uuid, $2::uuid, $3, NULLIF($4, ''), NULLIF($5, '')::date, NULLIF($6, '')::uuid
+        INSERT INTO assignments (tenant_id, teaching_assignment_id, title, description, due_date, attachment_key, created_by)
+        SELECT $1::uuid, $2::uuid, $3, NULLIF($4, ''), NULLIF($5, '')::date, NULLIF($6, ''), NULLIF($7, '')::uuid
         WHERE EXISTS (SELECT 1 FROM teaching_assignments a
                       WHERE a.tenant_id = $1::uuid AND a.id = $2::uuid)
         RETURNING id::text, COALESCE(due_date::text, '')`,
-		tenantID, assignmentID, title, description, dueDate, userID).
+		tenantID, assignmentID, title, description, dueDate, attachmentKey, userID).
 		Scan(&task.ID, &task.DueDate)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -122,6 +164,7 @@ func (s *Service) AddAssignment(ctx context.Context, tenantID, assignmentID, tit
 func (s *Service) ListAssignments(ctx context.Context, tenantID, assignmentID string) ([]Assignment, error) {
 	rows, err := s.db.Query(ctx, `
         SELECT a.id::text, a.title, COALESCE(a.description, ''), COALESCE(a.due_date::text, ''),
+               a.attachment_key,
                (SELECT count(*) FROM assignment_submissions sub
                 WHERE sub.tenant_id = a.tenant_id AND sub.assignment_id = a.id)
         FROM assignments a
@@ -137,7 +180,7 @@ func (s *Service) ListAssignments(ctx context.Context, tenantID, assignmentID st
 	for rows.Next() {
 		var task Assignment
 		var submissionCount int64
-		if err := rows.Scan(&task.ID, &task.Title, &task.Description, &task.DueDate, &submissionCount); err != nil {
+		if err := rows.Scan(&task.ID, &task.Title, &task.Description, &task.DueDate, &task.AttachmentKey, &submissionCount); err != nil {
 			return nil, fmt.Errorf("scan assignment: %w", err)
 		}
 		items = append(items, task)
@@ -158,11 +201,11 @@ type Submission struct {
 }
 
 // SubmitAssignment records (or replaces) a student's submission.
-func (s *Service) SubmitAssignment(ctx context.Context, tenantID, assignmentID, studentID, note string) (*Submission, error) {
+func (s *Service) SubmitAssignment(ctx context.Context, tenantID, assignmentID, studentID, note, attachmentKey string) (*Submission, error) {
 	submission := &Submission{StudentID: studentID}
 	err := s.db.QueryRow(ctx, `
-        INSERT INTO assignment_submissions (tenant_id, assignment_id, student_id, note)
-        SELECT $1::uuid, $2::uuid, $3::uuid, NULLIF($4, '')
+        INSERT INTO assignment_submissions (tenant_id, assignment_id, student_id, note, attachment_key)
+        SELECT $1::uuid, $2::uuid, $3::uuid, NULLIF($4, ''), NULLIF($5, '')
         WHERE EXISTS (
             SELECT 1 FROM assignments a
             WHERE a.tenant_id = $1::uuid AND a.id = $2::uuid
@@ -178,9 +221,9 @@ func (s *Service) SubmitAssignment(ctx context.Context, tenantID, assignmentID, 
               )
         )
         ON CONFLICT (tenant_id, assignment_id, student_id) DO UPDATE SET
-            note = EXCLUDED.note, submitted_at = now()
+            note = EXCLUDED.note, attachment_key = EXCLUDED.attachment_key, submitted_at = now()
         RETURNING id::text, note, score, feedback, to_char(submitted_at, 'YYYY-MM-DD HH24:MI')`,
-		tenantID, assignmentID, studentID, note).
+		tenantID, assignmentID, studentID, note, attachmentKey).
 		Scan(&submission.ID, &submission.Note, &submission.Score, &submission.Feedback, &submission.SubmittedAt)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {

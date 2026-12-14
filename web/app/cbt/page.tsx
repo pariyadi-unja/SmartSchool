@@ -11,6 +11,56 @@ type Exam = { id: string; title: string; starts_at: string; ends_at: string; dur
 type Question = { id: string; kind: string; question: string; points: number; order_no: number };
 type Participant = { id: string; full_name: string; status: string; mcq_score: string; essay_score: string; final_score: string };
 
+function EssayGrader({ examId, participantId, questions, onDone, onError }: {
+  examId: string;
+  participantId: string;
+  questions: Question[];
+  onDone: () => void;
+  onError: (message: string) => void;
+}) {
+  const [scores, setScores] = useState<Record<string, string>>({});
+  const [saving, setSaving] = useState(false);
+
+  if (questions.length === 0) return <span className="muted">tidak ada esai</span>;
+
+  const submit = async () => {
+    setSaving(true);
+    try {
+      const payload: Record<string, number> = {};
+      for (const question of questions) {
+        const value = scores[question.id];
+        if (value !== undefined && value !== "") payload[question.id] = Number(value);
+      }
+      await api(`/cbt/exams/${examId}/participants/${participantId}/grade`, {
+        method: "POST",
+        body: { scores: payload },
+      });
+      onDone();
+    } catch (e) {
+      onError(errMsg(e));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <div style={{ display: "flex", flexWrap: "wrap", gap: 4, alignItems: "center" }}>
+      {questions.map((question) => (
+        <input
+          key={question.id}
+          type="number" min={0} max={question.points} step="0.5"
+          placeholder={`max ${question.points}`}
+          title={question.question}
+          style={{ width: 90 }}
+          value={scores[question.id] ?? ""}
+          onChange={(e) => setScores({ ...scores, [question.id]: e.target.value })}
+        />
+      ))}
+      <button className="btn small" onClick={submit} disabled={saving}>{saving ? "…" : "Simpan"}</button>
+    </div>
+  );
+}
+
 function CbtPanel() {
   const assignments = useData<{ items: Assignment[] }>(() => api("/teaching-assignments"), "");
   const [assignmentId, setAssignmentId] = useState("");
@@ -147,7 +197,7 @@ function CbtPanel() {
 
               <Panel title="Peserta & skor">
                 <table>
-                  <thead><tr><th>Nama</th><th>Status</th><th>PG</th><th>Esai</th><th>Akhir</th></tr></thead>
+                  <thead><tr><th>Nama</th><th>Status</th><th>PG</th><th>Esai</th><th>Akhir</th><th>Nilai esai</th></tr></thead>
                   <tbody>
                     {(participants.data?.items ?? []).map((p) => (
                       <tr key={p.id}>
@@ -156,12 +206,22 @@ function CbtPanel() {
                         <td>{p.mcq_score}</td>
                         <td>{p.essay_score || "—"}</td>
                         <td><strong>{p.final_score || "—"}</strong></td>
+                        <td>
+                          {p.status === "submitted" || p.status === "graded" ? (
+                            <EssayGrader
+                              examId={selectedExam}
+                              participantId={p.id}
+                              questions={(questions.data?.items ?? []).filter((q) => q.kind === "essay")}
+                              onDone={() => participants.reload()}
+                              onError={(message) => setStatus({ kind: "error", text: message })}
+                            />
+                          ) : null}
+                        </td>
                       </tr>
                     ))}
-                    {(participants.data?.items ?? []).length === 0 ? <tr><td colSpan={5} className="muted">Belum ada peserta.</td></tr> : null}
+                    {(participants.data?.items ?? []).length === 0 ? <tr><td colSpan={6} className="muted">Belum ada peserta.</td></tr> : null}
                   </tbody>
                 </table>
-                <p className="muted" style={{ fontSize: "0.78rem" }}>Penilaian esai: PATCH /cbt/exams/:id/participants/:pid/grade (UI lanjutan fase berikut).</p>
               </Panel>
             </>
           ) : null}
