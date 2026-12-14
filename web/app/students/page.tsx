@@ -6,7 +6,7 @@ import { Shell } from "@/components/shell";
 import { Field, Notice, Panel, useData, errMsg } from "@/components/ui";
 import { api } from "@/lib/api";
 
-type Student = {
+type Student = { nisn: string | null;
   id: string;
   nis: string;
   full_name: string;
@@ -22,7 +22,7 @@ function StudentsPanel() {
     search,
   );
 
-  const [form, setForm] = useState({ nis: "", full_name: "", gender: "", birth_date: "" });
+  const [form, setForm] = useState({ nis: "", nisn: "", full_name: "", gender: "", birth_date: "" });
   const [status, setStatus] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -34,7 +34,7 @@ function StudentsPanel() {
     setStatus(null);
     try {
       await api("/students", { method: "POST", body: form });
-      setForm({ nis: "", full_name: "", gender: "", birth_date: "" });
+      setForm({ nis: "", nisn: "", full_name: "", gender: "", birth_date: "" });
       setStatus({ kind: "ok", text: "Siswa ditambahkan." });
       reload();
     } catch (err) {
@@ -109,6 +109,7 @@ function StudentsPanel() {
 
       <form onSubmit={create} className="formGrid" style={{ marginTop: "1.2rem", borderTop: "1px solid var(--line)", paddingTop: "1rem" }}>
         <Field label="NIS"><input value={form.nis} onChange={(e) => setForm({ ...form, nis: e.target.value })} required /></Field>
+        <Field label="NISN (opsional)"><input value={form.nisn} onChange={(e) => setForm({ ...form, nisn: e.target.value })} /></Field>
         <Field label="Nama lengkap"><input value={form.full_name} onChange={(e) => setForm({ ...form, full_name: e.target.value })} required /></Field>
         <Field label="Gender">
           <select value={form.gender} onChange={(e) => setForm({ ...form, gender: e.target.value })}>

@@ -24,6 +24,7 @@ func NewService(db *pgxpool.Pool) *Service {
 type Student struct {
 	ID        string     `json:"id"`
 	NIS       string     `json:"nis"`
+	NISN      *string    `json:"nisn"`
 	FullName  string     `json:"full_name"`
 	Gender    *string    `json:"gender"`
 	BirthDate *string    `json:"birth_date"`
@@ -34,6 +35,7 @@ type Student struct {
 type Teacher struct {
 	ID       string    `json:"id"`
 	NIP      *string   `json:"nip"`
+	NUPTK    *string   `json:"nuptk"`
 	FullName string    `json:"full_name"`
 	Status   string    `json:"status"`
 	Created  time.Time `json:"created_at"`
@@ -49,6 +51,7 @@ type Guardian struct {
 
 type CreateStudentInput struct {
 	NIS       string
+	NISN      string
 	FullName  string
 	Gender    string
 	BirthDate string
@@ -69,14 +72,14 @@ func (s *Service) CreateStudent(ctx context.Context, tenantID string, input Crea
 
 	student := &Student{NIS: input.NIS, FullName: input.FullName, Status: "active"}
 	err := s.db.QueryRow(ctx, `
-        INSERT INTO students (tenant_id, nis, full_name, gender, birth_date)
-        VALUES ($1::uuid, $2, $3, NULLIF($4, ''), NULLIF($5, '')::date)
-        RETURNING id::text, gender, birth_date::text, status, created_at`,
-		tenantID, input.NIS, input.FullName, input.Gender, input.BirthDate).
-		Scan(&student.ID, &student.Gender, &student.BirthDate, &student.Status, &student.CreatedAt)
+        INSERT INTO students (tenant_id, nis, nisn, full_name, gender, birth_date)
+        VALUES ($1::uuid, $2, NULLIF($3, ''), $4, NULLIF($5, ''), NULLIF($6, '')::date)
+        RETURNING id::text, nisn, gender, birth_date::text, status, created_at`,
+		tenantID, input.NIS, strings.TrimSpace(input.NISN), input.FullName, input.Gender, input.BirthDate).
+		Scan(&student.ID, &student.NISN, &student.Gender, &student.BirthDate, &student.Status, &student.CreatedAt)
 	if err != nil {
 		if isUniqueViolation(err) {
-			return nil, fmt.Errorf("NIS %q already exists", input.NIS)
+			return nil, fmt.Errorf("NIS/NISN %q already exists", input.NIS)
 		}
 		return nil, fmt.Errorf("create student: %w", err)
 	}
@@ -104,7 +107,7 @@ func (s *Service) ListStudents(ctx context.Context, tenantID string, limit, offs
 	}
 
 	rows, err := s.db.Query(ctx, `
-        SELECT id::text, nis, full_name, gender, birth_date::text, status, created_at,
+        SELECT id::text, nis, nisn, full_name, gender, birth_date::text, status, created_at,
                count(*) OVER () AS total
         FROM students
         WHERE tenant_id = $1::uuid AND deleted_at IS NULL`+filter+`
@@ -117,7 +120,7 @@ func (s *Service) ListStudents(ctx context.Context, tenantID string, limit, offs
 	result := &ListStudentsResult{Items: []Student{}}
 	for rows.Next() {
 		var student Student
-		if err := rows.Scan(&student.ID, &student.NIS, &student.FullName, &student.Gender,
+		if err := rows.Scan(&student.ID, &student.NIS, &student.NISN, &student.FullName, &student.Gender,
 			&student.BirthDate, &student.Status, &student.CreatedAt, &result.Total); err != nil {
 			return nil, fmt.Errorf("scan student: %w", err)
 		}
@@ -128,13 +131,13 @@ func (s *Service) ListStudents(ctx context.Context, tenantID string, limit, offs
 
 func (s *Service) GetStudent(ctx context.Context, tenantID, studentID string) (*Student, error) {
 	row := s.db.QueryRow(ctx, `
-        SELECT id::text, nis, full_name, gender, birth_date::text, status, created_at
+        SELECT id::text, nis, nisn, full_name, gender, birth_date::text, status, created_at
         FROM students
         WHERE tenant_id = $1::uuid AND id = $2::uuid AND deleted_at IS NULL`,
 		tenantID, studentID)
 
 	var student Student
-	if err := row.Scan(&student.ID, &student.NIS, &student.FullName, &student.Gender,
+	if err := row.Scan(&student.ID, &student.NIS, &student.NISN, &student.FullName, &student.Gender,
 		&student.BirthDate, &student.Status, &student.CreatedAt); err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil, ErrNotFound
@@ -144,7 +147,7 @@ func (s *Service) GetStudent(ctx context.Context, tenantID, studentID string) (*
 	return &student, nil
 }
 
-func (s *Service) CreateTeacher(ctx context.Context, tenantID, nip, fullName string) (*Teacher, error) {
+func (s *Service) CreateTeacher(ctx context.Context, tenantID, nip, nuptk, fullName string) (*Teacher, error) {
 	fullName = strings.TrimSpace(fullName)
 	if fullName == "" {
 		return nil, fmt.Errorf("full_name is required")
@@ -152,11 +155,11 @@ func (s *Service) CreateTeacher(ctx context.Context, tenantID, nip, fullName str
 
 	teacher := &Teacher{NIP: nil, FullName: fullName, Status: "active"}
 	err := s.db.QueryRow(ctx, `
-        INSERT INTO teachers (tenant_id, nip, full_name)
-        VALUES ($1::uuid, NULLIF($2, ''), $3)
-        RETURNING id::text, nip, status, created_at`,
-		tenantID, strings.TrimSpace(nip), fullName).
-		Scan(&teacher.ID, &teacher.NIP, &teacher.Status, &teacher.Created)
+        INSERT INTO teachers (tenant_id, nip, nuptk, full_name)
+        VALUES ($1::uuid, NULLIF($2, ''), NULLIF($3, ''), $4)
+        RETURNING id::text, nip, nuptk, status, created_at`,
+		tenantID, strings.TrimSpace(nip), strings.TrimSpace(nuptk), fullName).
+		Scan(&teacher.ID, &teacher.NIP, &teacher.NUPTK, &teacher.Status, &teacher.Created)
 	if err != nil {
 		if isUniqueViolation(err) {
 			return nil, fmt.Errorf("NIP %q already exists", nip)
@@ -168,7 +171,7 @@ func (s *Service) CreateTeacher(ctx context.Context, tenantID, nip, fullName str
 
 func (s *Service) ListTeachers(ctx context.Context, tenantID string) ([]Teacher, error) {
 	rows, err := s.db.Query(ctx, `
-        SELECT id::text, nip, full_name, status, created_at
+        SELECT id::text, nip, nuptk, full_name, status, created_at
         FROM teachers
         WHERE tenant_id = $1::uuid AND deleted_at IS NULL
         ORDER BY full_name`, tenantID)
@@ -180,7 +183,7 @@ func (s *Service) ListTeachers(ctx context.Context, tenantID string) ([]Teacher,
 	teachers := []Teacher{}
 	for rows.Next() {
 		var teacher Teacher
-		if err := rows.Scan(&teacher.ID, &teacher.NIP, &teacher.FullName, &teacher.Status, &teacher.Created); err != nil {
+		if err := rows.Scan(&teacher.ID, &teacher.NIP, &teacher.NUPTK, &teacher.FullName, &teacher.Status, &teacher.Created); err != nil {
 			return nil, fmt.Errorf("scan teacher: %w", err)
 		}
 		teachers = append(teachers, teacher)

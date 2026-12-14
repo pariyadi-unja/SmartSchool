@@ -37,6 +37,48 @@ func RegisterRoutes(api *echo.Group, h *Handler) {
 	teachers := api.Group("/teachers", authMw)
 	teachers.POST("", h.createTeacher, manager)
 	teachers.GET("", h.listTeachers)
+
+	dapodik := api.Group("/dapodik", authMw)
+	dapodik.POST("/import/students", h.importDapodikStudents, manager)
+	dapodik.POST("/import/teachers", h.importDapodikTeachers, manager)
+	dapodik.GET("/export/students", h.exportDapodikStudents, manager)
+	dapodik.GET("/export/teachers", h.exportDapodikTeachers, manager)
+}
+
+func (h *Handler) importDapodikStudents(c echo.Context) error {
+	result, err := h.service.ImportDapodikStudentsCSV(c.Request().Context(), tenantID(c), c.Request().Body)
+	if err != nil {
+		return echo.NewHTTPError(http.StatusBadRequest, err.Error())
+	}
+	return c.JSON(http.StatusOK, result)
+}
+
+func (h *Handler) importDapodikTeachers(c echo.Context) error {
+	result, err := h.service.ImportDapodikTeachersCSV(c.Request().Context(), tenantID(c), c.Request().Body)
+	if err != nil {
+		return echo.NewHTTPError(http.StatusBadRequest, err.Error())
+	}
+	return c.JSON(http.StatusOK, result)
+}
+
+func (h *Handler) exportDapodikStudents(c echo.Context) error {
+	csvBody, err := h.service.ExportDapodikStudentsCSV(c.Request().Context(), tenantID(c))
+	if err != nil {
+		return echo.NewHTTPError(http.StatusInternalServerError, "operation failed")
+	}
+	c.Response().Header().Set(echo.HeaderContentType, "text/csv; charset=utf-8")
+	c.Response().Header().Set(echo.HeaderContentDisposition, `attachment; filename="dapodik-siswa.csv"`)
+	return c.String(http.StatusOK, csvBody)
+}
+
+func (h *Handler) exportDapodikTeachers(c echo.Context) error {
+	csvBody, err := h.service.ExportDapodikTeachersCSV(c.Request().Context(), tenantID(c))
+	if err != nil {
+		return echo.NewHTTPError(http.StatusInternalServerError, "operation failed")
+	}
+	c.Response().Header().Set(echo.HeaderContentType, "text/csv; charset=utf-8")
+	c.Response().Header().Set(echo.HeaderContentDisposition, `attachment; filename="dapodik-guru.csv"`)
+	return c.String(http.StatusOK, csvBody)
 }
 
 type linkUserRequest struct {
@@ -56,6 +98,7 @@ func (h *Handler) linkUser(c echo.Context) error {
 
 type studentRequest struct {
 	NIS       string `json:"nis"`
+	NISN      string `json:"nisn"`
 	FullName  string `json:"full_name"`
 	Gender    string `json:"gender"`
 	BirthDate string `json:"birth_date"`
@@ -68,6 +111,7 @@ func (h *Handler) createStudent(c echo.Context) error {
 	}
 	student, err := h.service.CreateStudent(c.Request().Context(), tenantID(c), CreateStudentInput{
 		NIS:       req.NIS,
+		NISN:      req.NISN,
 		FullName:  req.FullName,
 		Gender:    req.Gender,
 		BirthDate: req.BirthDate,
@@ -141,6 +185,7 @@ func (h *Handler) listGuardians(c echo.Context) error {
 
 type teacherRequest struct {
 	NIP      string `json:"nip"`
+	NUPTK    string `json:"nuptk"`
 	FullName string `json:"full_name"`
 }
 
@@ -149,7 +194,7 @@ func (h *Handler) createTeacher(c echo.Context) error {
 	if err := c.Bind(&req); err != nil {
 		return echo.NewHTTPError(http.StatusBadRequest, "invalid request body")
 	}
-	teacher, err := h.service.CreateTeacher(c.Request().Context(), tenantID(c), req.NIP, req.FullName)
+	teacher, err := h.service.CreateTeacher(c.Request().Context(), tenantID(c), req.NIP, req.NUPTK, req.FullName)
 	if err != nil {
 		return badRequest(err)
 	}

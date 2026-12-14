@@ -15,9 +15,11 @@ type ImportRowError struct {
 }
 
 type ImportResult struct {
-	Created int             `json:"created"`
-	Skipped int             `json:"skipped"`
-	Errors  []ImportRowError `json:"errors"`
+	Created  int              `json:"created"`
+	Updated  int              `json:"updated"`
+	Enrolled int              `json:"enrolled"`
+	Skipped  int              `json:"skipped"`
+	Errors   []ImportRowError `json:"errors"`
 }
 
 type studentRow struct {

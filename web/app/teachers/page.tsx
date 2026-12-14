@@ -10,7 +10,7 @@ type Teacher = { id: string; nip: string | null; full_name: string; status: stri
 
 function TeachersPanel() {
   const { data, loading, error, reload } = useData<{ items: Teacher[] }>(() => api("/teachers"), "");
-  const [form, setForm] = useState({ nip: "", full_name: "" });
+  const [form, setForm] = useState({ nip: "", nuptk: "", full_name: "" });
   const [status, setStatus] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -20,7 +20,7 @@ function TeachersPanel() {
     setStatus(null);
     try {
       await api("/teachers", { method: "POST", body: form });
-      setForm({ nip: "", full_name: "" });
+      setForm({ nip: "", nuptk: "", full_name: "" });
       setStatus({ kind: "ok", text: "Guru ditambahkan." });
       reload();
     } catch (err) {
@@ -46,6 +46,7 @@ function TeachersPanel() {
 
       <form onSubmit={create} className="formGrid" style={{ marginTop: "1.2rem", borderTop: "1px solid var(--line)", paddingTop: "1rem" }}>
         <Field label="NIP (opsional)"><input value={form.nip} onChange={(e) => setForm({ ...form, nip: e.target.value })} /></Field>
+        <Field label="NUPTK (opsional)"><input value={form.nuptk} onChange={(e) => setForm({ ...form, nuptk: e.target.value })} /></Field>
         <Field label="Nama lengkap"><input value={form.full_name} onChange={(e) => setForm({ ...form, full_name: e.target.value })} required /></Field>
         <button className="btn" disabled={busy}>{busy ? "…" : "Tambah guru"}</button>
       </form>
