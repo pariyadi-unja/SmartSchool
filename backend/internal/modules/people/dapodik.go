@@ -19,7 +19,7 @@ func newDapodikCSVReader(body io.Reader) *csv.Reader {
 	reader := csv.NewReader(buffered)
 	reader.TrimLeadingSpace = true
 	reader.FieldsPerRecord = -1
-	if firstLine, err := buffered.Peek(2048); err == nil {
+	if firstLine, _ := buffered.Peek(2048); len(firstLine) > 0 {
 		line := string(firstLine)
 		if idx := strings.IndexByte(line, '\n'); idx >= 0 {
 			line = line[:idx]
