@@ -50,6 +50,8 @@ services:
   backend:
     build:
       context: ./backend
+      args:
+        GIT_SHA: ${GIT_SHA:-dev}
     restart: unless-stopped
     environment:
       APP_ENV: production

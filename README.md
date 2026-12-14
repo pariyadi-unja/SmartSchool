@@ -28,6 +28,15 @@ docs/             kebutuhan, arsitektur, ERD, dan keputusan teknis
 Hentikan layanan dengan `docker compose down`. Untuk menghapus data development gunakan
 `docker compose down -v` (perintah ini destruktif).
 
+## Deployment Staging
+
+Stack produksi/staging berjalan di VPS (`deploy/compose.prod.yaml`, port host 8090/8091
+di depan gateway Nginx bersama). Deployment otomatis memakai poller di VPS (cron 5
+menit) — commit ke `main` akan ter-deploy sendiri; revisi build terlihat di
+`GET /api/v1`. Detail operasional ada di `DEPLOYMENT.md` pada VPS.
+`/.github/workflows/deploy.yml` menyediakan jalur GitHub Actions (opsional) setelah
+repository secrets `DEPLOY_HOST`, `DEPLOY_USER`, `DEPLOY_SSH_KEY` diisi.
+
 ## Akun Seed (Development)
 
 Saat pertama dijalankan, API membuat tenant `sekolah-demo` beserta katalog peran dan akun

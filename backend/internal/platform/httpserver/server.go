@@ -41,6 +41,7 @@ type Deps struct {
 	PpdbPublicRoute *ppdb.Handler
 	FinanceRoute    *finance.Handler
 	BkRoute         *bk.Handler
+	BuildSHA        string
 }
 
 func New(d Deps) *echo.Echo {
@@ -62,6 +63,7 @@ func New(d Deps) *echo.Echo {
 			"name":        "Smart School API",
 			"version":     "v1",
 			"environment": d.Cfg.Environment,
+			"revision":    d.BuildSHA,
 		})
 	})
 

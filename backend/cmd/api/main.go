@@ -29,6 +29,9 @@ import (
 	"github.com/smartschool-id/smartschool/backend/internal/platform/redisstore"
 )
 
+// BuildSHA di-set saat build image (-ldflags -X main.BuildSHA=<git sha>).
+var BuildSHA = "dev"
+
 func main() {
 	logger := slog.New(slog.NewJSONHandler(os.Stdout, nil))
 	cfg, err := config.Load()
@@ -117,6 +120,7 @@ func main() {
 		PpdbPublicRoute: ppdbPublicHandler,
 		FinanceRoute:    financeHandler,
 		BkRoute:         bkHandler,
+		BuildSHA:        BuildSHA,
 	})
 
 	errCh := make(chan error, 1)

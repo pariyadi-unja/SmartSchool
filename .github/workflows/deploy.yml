@@ -1,0 +1,42 @@
+name: Deploy staging
+
+# Deploy otomatis ke VPS staging saat push ke main.
+# Aktifkan dengan menambahkan repository secrets:
+#   DEPLOY_HOST    : 43.173.34.148
+#   DEPLOY_USER    : ubuntu
+#   DEPLOY_SSH_KEY : private key khusus deploy (public key ditaruh di VPS)
+#
+# Sambil secrets belum diset, deployment memakai poller di VPS
+# (cron 5 menit, lihat DEPLOYMENT.md di VPS).
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-staging
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    if: ${{ secrets.DEPLOY_SSH_KEY != '' }}
+    steps:
+      - name: Deploy via SSH (pull-based di VPS)
+        uses: appleboy/ssh-action@v1.2.0
+        with:
+          host: ${{ secrets.DEPLOY_HOST }}
+          username: ${{ secrets.DEPLOY_USER }}
+          key: ${{ secrets.DEPLOY_SSH_KEY }}
+          script: |
+            sudo /usr/local/bin/smarts-deploy.sh
+      - name: Verify
+        uses: appleboy/ssh-action@v1.2.0
+        with:
+          host: ${{ secrets.DEPLOY_HOST }}
+          username: ${{ secrets.DEPLOY_USER }}
+          key: ${{ secrets.DEPLOY_SSH_KEY }}
+          script: |
+            curl -s -o /dev/null -w "web: %{http_code}\n" http://127.0.0.1:8091/
+            curl -s http://127.0.0.1:8090/health/ready
