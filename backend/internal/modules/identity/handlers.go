@@ -9,6 +9,7 @@ import (
 
 	"github.com/smartschool-id/smartschool/backend/internal/modules/audit"
 	"github.com/smartschool-id/smartschool/backend/internal/platform/auth"
+	"github.com/smartschool-id/smartschool/backend/internal/platform/claimctx"
 )
 
 type Handler struct {
@@ -36,6 +37,9 @@ func RegisterRoutes(api *echo.Group, h *Handler) {
 	users.POST("", h.createUser)
 	users.PATCH("/:id/status", h.changeUserStatus)
 	users.POST("/:id/reset-password", h.resetPassword)
+	users.PUT("/:id/roles", h.setUserRoles, RequireRoles("superadmin"))
+
+	api.GET("/roles", h.listRoles, AuthMiddleware(h.issuer), RequireRoles("superadmin", "operator"))
 }
 
 type loginRequest struct {
@@ -250,6 +254,43 @@ func (h *Handler) resetPassword(c echo.Context) error {
 	return c.JSON(http.StatusOK, map[string]string{"status": "password_reset"})
 }
 
+type setRolesRequest struct {
+	Roles []string `json:"roles"`
+}
+
+func (h *Handler) setUserRoles(c echo.Context) error {
+	claims, err := claimsFrom(c)
+	if err != nil {
+		return err
+	}
+
+	var req setRolesRequest
+	if err := c.Bind(&req); err != nil {
+		return echo.NewHTTPError(http.StatusBadRequest, "invalid request body")
+	}
+
+	if err := h.service.SetUserRoles(c.Request().Context(), claims.TenantID,
+		c.Param("id"), claims.Subject, req.Roles); err != nil {
+		return echo.NewHTTPError(http.StatusBadRequest, err.Error())
+	}
+
+	h.recordUserAudit(c, c.Param("id"), "user_roles_changed", strings.Join(req.Roles, ", "))
+	return c.JSON(http.StatusOK, map[string]any{"roles": req.Roles})
+}
+
+func (h *Handler) listRoles(c echo.Context) error {
+	claims, err := claimsFrom(c)
+	if err != nil {
+		return err
+	}
+
+	roles, err := h.service.ListRoles(c.Request().Context(), claims.TenantID)
+	if err != nil {
+		return echo.NewHTTPError(http.StatusInternalServerError, "operation failed")
+	}
+	return c.JSON(http.StatusOK, map[string]any{"items": roles})
+}
+
 func (h *Handler) recordUserAudit(c echo.Context, userID, action, detail string) {
 	tenantID := h.tenantIDForAudit(c)
 	if tenantID == "" {
@@ -257,7 +298,7 @@ func (h *Handler) recordUserAudit(c echo.Context, userID, action, detail string)
 	}
 
 	var actor *string
-	if claims, ok := c.Get(claimsKey).(*auth.AccessClaims); ok {
+	if claims, ok := c.Get(claimctx.Key).(*auth.AccessClaims); ok {
 		subject := claims.Subject
 		actor = &subject
 		if claims.TenantID != "" {

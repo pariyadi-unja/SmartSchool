@@ -7,9 +7,10 @@ import (
 	"github.com/labstack/echo/v4"
 
 	"github.com/smartschool-id/smartschool/backend/internal/platform/auth"
+	"github.com/smartschool-id/smartschool/backend/internal/platform/claimctx"
 )
 
-const claimsKey = "identity.claims"
+// klaim disimpan lewat platform/claimctx agar modul lain (audit) tidak import-cycle.
 
 // AuthMiddleware validates the bearer token and stores claims in the context.
 func AuthMiddleware(issuer *auth.TokenIssuer) echo.MiddlewareFunc {
@@ -28,7 +29,7 @@ func AuthMiddleware(issuer *auth.TokenIssuer) echo.MiddlewareFunc {
 			if err != nil {
 				return echo.NewHTTPError(http.StatusUnauthorized, "invalid or expired token")
 			}
-			c.Set(claimsKey, claims)
+			claimctx.Set(c, claims)
 			return next(c)
 		}
 	}
@@ -38,7 +39,7 @@ func AuthMiddleware(issuer *auth.TokenIssuer) echo.MiddlewareFunc {
 func RequireRoles(roles ...string) echo.MiddlewareFunc {
 	return func(next echo.HandlerFunc) echo.HandlerFunc {
 		return func(c echo.Context) error {
-			claims, ok := c.Get(claimsKey).(*auth.AccessClaims)
+			claims, ok := c.Get(claimctx.Key).(*auth.AccessClaims)
 			if !ok {
 				return echo.NewHTTPError(http.StatusUnauthorized, "missing identity")
 			}
@@ -55,7 +56,7 @@ func RequireRoles(roles ...string) echo.MiddlewareFunc {
 }
 
 func claimsFrom(c echo.Context) (*auth.AccessClaims, error) {
-	claims, ok := c.Get(claimsKey).(*auth.AccessClaims)
+	claims, ok := c.Get(claimctx.Key).(*auth.AccessClaims)
 	if !ok {
 		return nil, echo.NewHTTPError(http.StatusUnauthorized, "missing identity")
 	}

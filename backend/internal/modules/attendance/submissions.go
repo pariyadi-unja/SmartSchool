@@ -471,6 +471,55 @@ func (s *Service) PhotoURL(ctx context.Context, tenantID, submissionID string) (
 	return url, nil
 }
 
+// CleanupOldPhotos deletes photo objects (and clears their keys) for
+// submissions older than the retention window. Implements the UU PDP
+// retention checklist (docs/03-regulatory.md).
+func (s *Service) CleanupOldPhotos(ctx context.Context, retentionMonths int) (deleted int, err error) {
+	if retentionMonths <= 0 {
+		retentionMonths = 6
+	}
+
+	rows, err := s.db.Query(ctx, `
+        SELECT id::text, photo_object_key
+        FROM attendance_submissions
+        WHERE photo_object_key IS NOT NULL
+          AND server_received_at < now() - ($1 || ' months')::interval`,
+		retentionMonths)
+	if err != nil {
+		return 0, fmt.Errorf("list expired photos: %w", err)
+	}
+	defer rows.Close()
+
+	type photoRow struct {
+		id  string
+		key string
+	}
+	var photos []photoRow
+	for rows.Next() {
+		var row photoRow
+		if err := rows.Scan(&row.id, &row.key); err != nil {
+			return deleted, fmt.Errorf("scan expired photo: %w", err)
+		}
+		photos = append(photos, row)
+	}
+	if err := rows.Err(); err != nil {
+		return deleted, fmt.Errorf("iterate expired photos: %w", err)
+	}
+
+	for _, photo := range photos {
+		if err := s.storage.Remove(ctx, photo.key); err != nil {
+			return deleted, err
+		}
+		if _, err := s.db.Exec(ctx, `
+            UPDATE attendance_submissions SET photo_object_key = NULL
+            WHERE id = $1::uuid`, photo.id); err != nil {
+			return deleted, fmt.Errorf("clear photo key: %w", err)
+		}
+		deleted++
+	}
+	return deleted, nil
+}
+
 func isUniqueViolation(err error) bool {
 	var pgErr interface{ SQLState() string }
 	if errors.As(err, &pgErr) {

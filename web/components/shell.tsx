@@ -52,6 +52,15 @@ const NAV_GROUPS: NavGroup[] = [
     ],
   },
   {
+    id: "operasional", label: "Operasional", icon: "grid",
+    items: [
+      { label: "Buku Tamu Digital", soon: true, roles: ["superadmin", "operator"] },
+      { label: "Perpustakaan", soon: true, roles: ["superadmin", "operator"] },
+      { label: "Kasir Kantin", soon: true, roles: ["superadmin", "operator", "bendahara"] },
+      { label: "Surat & Arsip", soon: true, roles: ["superadmin", "operator"] },
+    ],
+  },
+  {
     id: "keuangan", label: "Keuangan", icon: "wallet",
     items: [
       { href: "/finance", label: "Tagihan & Bayar", roles: ["superadmin", "operator", "bendahara"] },
@@ -69,8 +78,8 @@ const NAV_GROUPS: NavGroup[] = [
     id: "sistem", label: "Sistem", icon: "cog",
     items: [
       { href: "/school", label: "Profil Sekolah", roles: ["superadmin", "operator"] },
-      { label: "Pengguna & Peran", soon: true, roles: ["superadmin"] },
-      { label: "Log Audit", soon: true, roles: ["superadmin"] },
+      { href: "/users", label: "Pengguna & Peran", roles: ["superadmin"] },
+      { href: "/audit", label: "Log Audit", roles: ["superadmin"] },
       { label: "Perangkat Presensi", soon: true, roles: ["superadmin", "operator"] },
       { label: "Sinkron Dapodik", soon: true, roles: ["superadmin", "operator"] },
     ],
@@ -101,6 +110,8 @@ function GroupIcon({ name }: { name: string }) {
       return <svg {...common}><rect x="3.5" y="6" width="17" height="13" rx="2.5" /><path d="M3.5 9.5h17" /><circle cx="16.5" cy="14" r="1.6" /></svg>;
     case "inbox":
       return <svg {...common}><path d="M4 13.5 6.2 5h11.6L20 13.5V19a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-5.5Z" /><path d="M4 13.5h4.6l1.4 2h4l1.4-2H20" /></svg>;
+    case "grid":
+      return <svg {...common}><rect x="4" y="4" width="7" height="7" rx="1.5" /><rect x="13" y="4" width="7" height="7" rx="1.5" /><rect x="4" y="13" width="7" height="7" rx="1.5" /><rect x="13" y="13" width="7" height="7" rx="1.5" /></svg>;
     default:
       return <svg {...common}><circle cx="12" cy="12" r="3.2" /><path d="M12 3.8v2M12 18.2v2M3.8 12h2M18.2 12h2M6.2 6.2l1.4 1.4M16.4 16.4l1.4 1.4M17.8 6.2l-1.4 1.4M7.6 16.4l-1.4 1.4" /></svg>;
   }

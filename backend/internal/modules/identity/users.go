@@ -28,6 +28,94 @@ type ListUsersResult struct {
 
 var allowedStatuses = map[string]bool{"active": true, "inactive": true, "locked": true}
 
+// Role lists a role available for assignment.
+type Role struct {
+	Code string `json:"code"`
+	Name string `json:"name"`
+}
+
+func (s *Service) ListRoles(ctx context.Context, tenantID string) ([]Role, error) {
+	rows, err := s.db.Query(ctx, `
+        SELECT code, name FROM roles
+        WHERE tenant_id = $1::uuid ORDER BY name`, tenantID)
+	if err != nil {
+		return nil, fmt.Errorf("list roles: %w", err)
+	}
+	defer rows.Close()
+
+	roles := []Role{}
+	for rows.Next() {
+		var role Role
+		if err := rows.Scan(&role.Code, &role.Name); err != nil {
+			return nil, fmt.Errorf("scan role: %w", err)
+		}
+		roles = append(roles, role)
+	}
+	return roles, rows.Err()
+}
+
+// SetUserRoles replaces the user's role assignments with the given codes.
+func (s *Service) SetUserRoles(ctx context.Context, tenantID, userID, actorID string, roleCodes []string) error {
+	if len(roleCodes) == 0 {
+		return fmt.Errorf("at least one role is required")
+	}
+
+	// Guard: superadmin tidak boleh melepas peran superadmin-nya sendiri.
+	if userID == actorID {
+		var isSuperadmin bool
+		err := s.db.QueryRow(ctx, `
+            SELECT EXISTS (
+                SELECT 1 FROM user_roles ur
+                JOIN roles r ON r.id = ur.role_id AND r.tenant_id = ur.tenant_id
+                WHERE ur.tenant_id = $1::uuid AND ur.user_id = $2::uuid AND r.code = 'superadmin'
+            )`,
+			tenantID, userID).Scan(&isSuperadmin)
+		if err != nil {
+			return fmt.Errorf("check superadmin: %w", err)
+		}
+		if isSuperadmin {
+			still := false
+			for _, code := range roleCodes {
+				if code == "superadmin" {
+					still = true
+					break
+				}
+			}
+			if !still {
+				return fmt.Errorf("tidak dapat melepas peran superadmin dari akun sendiri")
+			}
+		}
+	}
+
+	tx, err := s.db.Begin(ctx)
+	if err != nil {
+		return fmt.Errorf("begin set roles: %w", err)
+	}
+	defer tx.Rollback(ctx)
+
+	if _, err := tx.Exec(ctx,
+		`DELETE FROM user_roles WHERE tenant_id = $1::uuid AND user_id = $2::uuid`,
+		tenantID, userID); err != nil {
+		return fmt.Errorf("clear roles: %w", err)
+	}
+
+	for _, code := range roleCodes {
+		tag, err := tx.Exec(ctx, `
+            INSERT INTO user_roles (tenant_id, user_id, role_id)
+            SELECT $1::uuid, $2::uuid, id FROM roles
+            WHERE tenant_id = $1::uuid AND code = $3`,
+			tenantID, userID, code)
+		if err != nil {
+			return fmt.Errorf("assign role %q: %w", code, err)
+		}
+		if tag.RowsAffected() == 0 {
+			return fmt.Errorf("role %q tidak dikenal", code)
+		}
+	}
+
+	return tx.Commit(ctx)
+}
+
 func (s *Service) CreateUser(ctx context.Context, tenantID string, input CreateUserInput) (*User, error) {
 	input.Username = strings.TrimSpace(input.Username)
 	if input.Username == "" {

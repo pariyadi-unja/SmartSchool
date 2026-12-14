@@ -91,6 +91,19 @@ func (s *Storage) PresignGetURL(ctx context.Context, key string, ttl time.Durati
 	return url.String(), nil
 }
 
+// Remove deletes one object; missing objects are treated as success.
+func (s *Storage) Remove(ctx context.Context, key string) error {
+	err := s.client.RemoveObject(ctx, s.bucket, key, minio.RemoveObjectOptions{})
+	if err != nil {
+		resp := minio.ToErrorResponse(err)
+		if resp.Code == "NoSuchKey" {
+			return nil
+		}
+		return fmt.Errorf("remove object: %w", err)
+	}
+	return nil
+}
+
 // Exists reports whether the object key is stored.
 func (s *Storage) Exists(ctx context.Context, key string) (bool, error) {
 	_, err := s.client.StatObject(ctx, s.bucket, key, minio.StatObjectOptions{})

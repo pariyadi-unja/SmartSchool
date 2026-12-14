@@ -23,6 +23,7 @@ type Config struct {
 	S3UseSSL               bool
 	S3PublicEndpoint       string
 	S3PublicSSL            bool
+	PhotoRetentionMonths   int
 }
 
 func Load() (Config, error) {
@@ -41,6 +42,7 @@ func Load() (Config, error) {
 		S3UseSSL:               os.Getenv("S3_USE_SSL") == "true",
 		S3PublicEndpoint:       os.Getenv("S3_PUBLIC_ENDPOINT"),
 		S3PublicSSL:            os.Getenv("S3_PUBLIC_SSL") == "true",
+		PhotoRetentionMonths:   getenvInt("PHOTO_RETENTION_MONTHS", 6),
 	}
 
 	if cfg.DatabaseURL == "" {
@@ -68,4 +70,22 @@ func getenv(key, fallback string) string {
 		return value
 	}
 	return fallback
+}
+
+func getenvInt(key string, fallback int) int {
+	raw := os.Getenv(key)
+	if raw == "" {
+		return fallback
+	}
+	value := 0
+	for _, ch := range raw {
+		if ch < '0' || ch > '9' {
+			return fallback
+		}
+		value = value*10 + int(ch-'0')
+	}
+	if value <= 0 {
+		return fallback
+	}
+	return value
 }

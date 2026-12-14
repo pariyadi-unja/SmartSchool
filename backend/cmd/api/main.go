@@ -96,6 +96,31 @@ func main() {
 	notificationService := notifications.NewService(db)
 	attendanceHandler := attendance.NewHandler(attendanceService, issuer, auditService, notificationService)
 
+	// Retensi foto presensi (kepatuhan UU PDP): jalankan saat start + tiap 24 jam.
+	go func() {
+		runPhotoCleanup := func() {
+			deleted, err := attendanceService.CleanupOldPhotos(ctx, cfg.PhotoRetentionMonths)
+			if err != nil {
+				logger.Warn("photo retention cleanup failed", "error", err)
+				return
+			}
+			if deleted > 0 {
+				logger.Info("photo retention cleanup", "deleted", deleted, "retention_months", cfg.PhotoRetentionMonths)
+			}
+		}
+		runPhotoCleanup()
+		ticker := time.NewTicker(24 * time.Hour)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-ticker.C:
+				runPhotoCleanup()
+			}
+		}
+	}()
+
 	lmsHandler := lms.NewHandler(lms.NewService(db, storage), issuer)
 	cbtHandler := cbt.NewHandler(cbt.NewService(db), issuer)
 	ppdbService := ppdb.NewService(db)
@@ -121,6 +146,8 @@ func main() {
 		PpdbPublicRoute: ppdbPublicHandler,
 		FinanceRoute:    financeHandler,
 		BkRoute:         bkHandler,
+		AuditRoute:      audit.NewHandler(auditService),
+		Issuer:          issuer,
 		BuildSHA:        BuildSHA,
 	})
 

@@ -13,6 +13,7 @@ import (
 
 	"github.com/smartschool-id/smartschool/backend/internal/modules/academic"
 	"github.com/smartschool-id/smartschool/backend/internal/modules/attendance"
+	"github.com/smartschool-id/smartschool/backend/internal/modules/audit"
 	"github.com/smartschool-id/smartschool/backend/internal/modules/bk"
 	"github.com/smartschool-id/smartschool/backend/internal/modules/cbt"
 	"github.com/smartschool-id/smartschool/backend/internal/modules/finance"
@@ -21,6 +22,7 @@ import (
 	"github.com/smartschool-id/smartschool/backend/internal/modules/people"
 	"github.com/smartschool-id/smartschool/backend/internal/modules/ppdb"
 	"github.com/smartschool-id/smartschool/backend/internal/modules/school"
+	"github.com/smartschool-id/smartschool/backend/internal/platform/auth"
 	"github.com/smartschool-id/smartschool/backend/internal/platform/config"
 )
 
@@ -41,6 +43,8 @@ type Deps struct {
 	PpdbPublicRoute *ppdb.Handler
 	FinanceRoute    *finance.Handler
 	BkRoute         *bk.Handler
+	AuditRoute      *audit.Handler
+	Issuer          *auth.TokenIssuer
 	BuildSHA        string
 }
 
@@ -77,6 +81,8 @@ func New(d Deps) *echo.Echo {
 	ppdb.RegisterAdminRoutes(api, d.PpdbAdminRoute)
 	finance.RegisterRoutes(api, d.FinanceRoute)
 	bk.RegisterRoutes(api, d.BkRoute)
+	api.GET("/audit", d.AuditRoute.List,
+		identity.AuthMiddleware(d.Issuer), identity.RequireRoles("superadmin"))
 	ppdb.RegisterPublicRoutes(e, d.PpdbPublicRoute, d.Cfg.DefaultTenantSlug)
 
 	return e
