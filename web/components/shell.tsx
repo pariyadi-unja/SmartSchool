@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useAuth } from "@/lib/auth";
+import { ThemeToggle } from "@/components/theme-toggle";
 
 type NavItem = { href?: string; label: string; roles?: string[]; soon?: boolean };
 type NavGroup = { label: string; items: NavItem[] };
@@ -123,6 +124,7 @@ export function Shell({ title, subtitle, children }: { title: string; subtitle?:
             {subtitle ? <p className="muted">{subtitle}</p> : null}
           </div>
           <div className="who">
+            <ThemeToggle compact />
             <span>
               {user?.display_name}
               <em className="muted"> · {user?.roles.join(", ")}</em>

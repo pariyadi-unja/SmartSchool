@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useAuth } from "@/lib/auth";
 import { Notice } from "@/components/ui";
 import { errMsg } from "@/components/ui";
+import { ThemeToggle } from "@/components/theme-toggle";
 
 export default function LoginPage() {
   const { signIn, user, ready } = useAuth();
@@ -34,8 +35,11 @@ export default function LoginPage() {
 
   return (
     <main className="page center">
+      <div style={{ position: "fixed", top: "1rem", right: "1rem" }}>
+        <ThemeToggle />
+      </div>
       <form onSubmit={submit} className="panel" style={{ maxWidth: 360, width: "100%" }}>
-        <p className="brand" style={{ color: "var(--accent)", fontSize: "0.72rem", fontWeight: 800, letterSpacing: "0.2em", marginTop: 0 }}>
+        <p className="brand" style={{ color: "var(--primary)", fontSize: "0.72rem", fontWeight: 800, letterSpacing: "0.2em", marginTop: 0 }}>
           SMART SCHOOL
         </p>
         <h1 style={{ marginBottom: "1.2rem" }}>Masuk</h1>

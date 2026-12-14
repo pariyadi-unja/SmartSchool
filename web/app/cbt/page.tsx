@@ -133,7 +133,7 @@ function CbtPanel() {
               <thead><tr><th>Judul</th><th>Jendela</th><th>Durasi</th><th>Soal</th><th>Status</th><th></th></tr></thead>
               <tbody>
                 {(exams.data?.items ?? []).map((exam) => (
-                  <tr key={exam.id} style={{ background: exam.id === selectedExam ? "rgba(242,187,73,0.06)" : undefined, cursor: "pointer" }}
+                  <tr key={exam.id} style={{ background: exam.id === selectedExam ? "var(--primary-soft)" : undefined, cursor: "pointer" }}
                       onClick={() => setSelectedExam(exam.id)}>
                     <td>{exam.title}</td>
                     <td>{exam.starts_at}<br /><span className="muted">s.d. {exam.ends_at}</span></td>

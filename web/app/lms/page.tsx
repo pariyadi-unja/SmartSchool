@@ -127,7 +127,7 @@ function LmsPanel() {
               <thead><tr><th>Judul</th><th>Deadline</th><th>Lampiran</th><th></th></tr></thead>
               <tbody>
                 {(tasks.data?.items ?? []).map((t) => (
-                  <tr key={t.id} style={{ background: t.id === selectedTask ? "rgba(242,187,73,0.06)" : undefined, cursor: "pointer" }}
+                  <tr key={t.id} style={{ background: t.id === selectedTask ? "var(--primary-soft)" : undefined, cursor: "pointer" }}
                       onClick={() => setSelectedTask(t.id)}>
                     <td>{t.title}</td><td>{t.due_date || "—"}</td>
                     <td>{t.attachment_key ? <button className="btn small ghost" onClick={(e) => { e.stopPropagation(); openAttachment(t.attachment_key!); }}>Buka</button> : <span className="muted">—</span>}</td>

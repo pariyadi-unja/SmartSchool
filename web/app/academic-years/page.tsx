@@ -85,7 +85,7 @@ function AcademicYearsPanel() {
                 <tr
                   key={year.id}
                   onClick={() => setSelectedYear(year.id)}
-                  style={{ cursor: "pointer", background: year.id === yearId ? "rgba(242,187,73,0.06)" : undefined }}
+                  style={{ cursor: "pointer", background: year.id === yearId ? "var(--primary-soft)" : undefined }}
                 >
                   <td>{year.name}</td>
                   <td>{year.starts_on} → {year.ends_on}</td>
