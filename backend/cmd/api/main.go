@@ -74,8 +74,8 @@ func main() {
 	identityService := identity.NewService(db, redisClient, issuer)
 	identityHandler := identity.NewHandler(identityService, auditService, issuer, cfg.DefaultTenantSlug)
 
-	storage, err := objectstorage.OpenStorage(ctx, cfg.S3Endpoint, cfg.S3AccessKey,
-		cfg.S3SecretKey, cfg.S3Bucket, cfg.S3UseSSL)
+	storage, err := objectstorage.OpenStorageWithPublic(ctx, cfg.S3Endpoint, cfg.S3AccessKey,
+		cfg.S3SecretKey, cfg.S3Bucket, cfg.S3UseSSL, cfg.S3PublicEndpoint, cfg.S3PublicSSL)
 	if err != nil {
 		logger.Error("connect to object storage", "error", err)
 		os.Exit(1)

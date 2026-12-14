@@ -40,6 +40,8 @@ services:
       MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:?set in .env}
     volumes:
       - minio_data:/data
+    ports:
+      - "9002:9000"
     healthcheck:
       test: ["CMD", "wget", "-qO-", "http://127.0.0.1:9000/minio/health/ready"]
       interval: 5s
@@ -63,6 +65,8 @@ services:
       S3_SECRET_KEY: ${MINIO_ROOT_PASSWORD}
       S3_BUCKET: ${S3_BUCKET:-smartschool}
       S3_USE_SSL: "false"
+      S3_PUBLIC_ENDPOINT: ${S3_PUBLIC_ENDPOINT:-}
+      S3_PUBLIC_SSL: ${S3_PUBLIC_SSL:-false}
       JWT_SECRET: ${JWT_SECRET:?set in .env}
       SUPERADMIN_PASSWORD: ${SUPERADMIN_PASSWORD:?set in .env}
       DEFAULT_TENANT_SLUG: ${DEFAULT_TENANT_SLUG:-sekolah-demo}

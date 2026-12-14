@@ -21,6 +21,8 @@ type Config struct {
 	S3SecretKey            string
 	S3Bucket               string
 	S3UseSSL               bool
+	S3PublicEndpoint       string
+	S3PublicSSL            bool
 }
 
 func Load() (Config, error) {
@@ -37,6 +39,8 @@ func Load() (Config, error) {
 		S3SecretKey:            os.Getenv("S3_SECRET_KEY"),
 		S3Bucket:               getenv("S3_BUCKET", "smartschool"),
 		S3UseSSL:               os.Getenv("S3_USE_SSL") == "true",
+		S3PublicEndpoint:       os.Getenv("S3_PUBLIC_ENDPOINT"),
+		S3PublicSSL:            os.Getenv("S3_PUBLIC_SSL") == "true",
 	}
 
 	if cfg.DatabaseURL == "" {

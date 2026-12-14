@@ -10,18 +10,32 @@ import (
 )
 
 // Storage wraps the S3/MinIO object store (attendance photos, LMS attachments).
+// API operations use the internal client; presigned URLs use the public client
+// when one is configured so browsers/devices can reach them.
 type Storage struct {
-	client *minio.Client
-	bucket string
+	client   *minio.Client
+	presign  *minio.Client
+	bucket   string
 }
 
 func OpenStorage(ctx context.Context, endpoint, accessKey, secretKey, bucket string, useSSL bool) (*Storage, error) {
-	client, err := minio.New(endpoint, &minio.Options{
-		Creds:  credentials.NewStaticV4(accessKey, secretKey, ""),
-		Secure: useSSL,
-	})
+	return OpenStorageWithPublic(ctx, endpoint, accessKey, secretKey, bucket, useSSL, "", false)
+}
+
+// OpenStorageWithPublic builds the storage wrapper. When publicEndpoint is
+// non-empty, presigned URLs are minted against that host (e.g. a domain the
+// gateway proxies to MinIO), while data operations stay on the internal endpoint.
+func OpenStorageWithPublic(ctx context.Context, endpoint, accessKey, secretKey, bucket string, useSSL bool, publicEndpoint string, publicSSL bool) (*Storage, error) {
+	client, err := newMinioClient(endpoint, accessKey, secretKey, useSSL)
 	if err != nil {
-		return nil, fmt.Errorf("create storage client: %w", err)
+		return nil, err
+	}
+	presign := client
+	if publicEndpoint != "" {
+		presign, err = newMinioClient(publicEndpoint, accessKey, secretKey, publicSSL)
+		if err != nil {
+			return nil, err
+		}
 	}
 
 	pingCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
@@ -30,7 +44,18 @@ func OpenStorage(ctx context.Context, endpoint, accessKey, secretKey, bucket str
 		return nil, fmt.Errorf("connect to object storage: %w", err)
 	}
 
-	return &Storage{client: client, bucket: bucket}, nil
+	return &Storage{client: client, presign: presign, bucket: bucket}, nil
+}
+
+func newMinioClient(endpoint, accessKey, secretKey string, useSSL bool) (*minio.Client, error) {
+	client, err := minio.New(endpoint, &minio.Options{
+		Creds:  credentials.NewStaticV4(accessKey, secretKey, ""),
+		Secure: useSSL,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("create storage client: %w", err)
+	}
+	return client, nil
 }
 
 // EnsureBucket creates the working bucket when missing (private by default).
@@ -50,7 +75,7 @@ func (s *Storage) EnsureBucket(ctx context.Context) error {
 
 // PresignPutURL issues a short-lived upload URL bound to one object key.
 func (s *Storage) PresignPutURL(ctx context.Context, key string, ttl time.Duration) (string, error) {
-	url, err := s.client.PresignedPutObject(ctx, s.bucket, key, ttl)
+	url, err := s.presign.PresignedPutObject(ctx, s.bucket, key, ttl)
 	if err != nil {
 		return "", fmt.Errorf("presign upload: %w", err)
 	}
@@ -59,7 +84,7 @@ func (s *Storage) PresignPutURL(ctx context.Context, key string, ttl time.Durati
 
 // PresignGetURL issues a short-lived download URL bound to one object key.
 func (s *Storage) PresignGetURL(ctx context.Context, key string, ttl time.Duration) (string, error) {
-	url, err := s.client.PresignedGetObject(ctx, s.bucket, key, ttl, nil)
+	url, err := s.presign.PresignedGetObject(ctx, s.bucket, key, ttl, nil)
 	if err != nil {
 		return "", fmt.Errorf("presign download: %w", err)
 	}
