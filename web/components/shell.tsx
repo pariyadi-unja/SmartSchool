@@ -80,7 +80,7 @@ const NAV_GROUPS: NavGroup[] = [
       { href: "/school", label: "Profil Sekolah", roles: ["superadmin", "operator"] },
       { href: "/users", label: "Pengguna & Peran", roles: ["superadmin"] },
       { href: "/audit", label: "Log Audit", roles: ["superadmin"] },
-      { label: "Perangkat Presensi", soon: true, roles: ["superadmin", "operator"] },
+      { href: "/devices", label: "Perangkat Presensi", roles: ["superadmin", "operator"] },
       { href: "/dapodik", label: "Sinkron Dapodik", roles: ["superadmin", "operator"] },
     ],
   },

@@ -59,6 +59,24 @@ func RegisterRoutes(api *echo.Group, h *Handler) {
 	leaves.GET("", h.listLeaves)
 	leaves.POST("", h.createLeave)
 	leaves.PATCH("/:id/decide", h.decideLeave, manager)
+
+	devices := api.Group("/attendance-devices", authMw, manager)
+	devices.GET("", h.listDevices)
+	devices.POST("", h.createDevice)
+	devices.PATCH("/:id/status", h.setDeviceStatus)
+	devices.POST("/:id/rotate-key", h.rotateDeviceKey)
+
+	cards := api.Group("/rfid-cards", authMw, manager)
+	cards.GET("", h.listCards)
+	cards.POST("", h.addCard)
+	cards.DELETE("/:id", h.removeCard)
+
+	taps := api.Group("/rfid-taps", authMw, manager)
+	taps.GET("", h.listTaps)
+	taps.POST("/simulate", h.simulateTap)
+
+	// Endpoint publik perangkat RFID: autentikasi lewat header X-Device-Key.
+	api.POST("/iot/rfid/taps", h.deviceTap)
 }
 
 type createSessionRequest struct {
@@ -437,6 +455,178 @@ func (h *Handler) decideLeave(c echo.Context) error {
 	h.record(c, claims, "leave_decided", "leave_request", c.Param("id"),
 		audit.MapString("status", req.Status, "records_applied", itoa(applied)))
 	return c.JSON(http.StatusOK, map[string]any{"status": req.Status, "records_applied": applied})
+}
+
+// ---------- Perangkat RFID ----------
+
+type deviceRequest struct {
+	Name     string `json:"name"`
+	Location string `json:"location"`
+}
+
+func (h *Handler) createDevice(c echo.Context) error {
+	claims, err := identity.ClaimsFrom(c)
+	if err != nil {
+		return err
+	}
+	var req deviceRequest
+	if err := c.Bind(&req); err != nil {
+		return echo.NewHTTPError(http.StatusBadRequest, "invalid request body")
+	}
+	device, key, err := h.service.CreateDevice(c.Request().Context(), claims.TenantID, req.Name, req.Location)
+	if err != nil {
+		return echo.NewHTTPError(http.StatusBadRequest, err.Error())
+	}
+	// device_key hanya ditampilkan sekali di respons pembuatan.
+	return c.JSON(http.StatusCreated, map[string]any{"device": device, "device_key": key})
+}
+
+func (h *Handler) listDevices(c echo.Context) error {
+	claims, err := identity.ClaimsFrom(c)
+	if err != nil {
+		return err
+	}
+	items, err := h.service.ListDevices(c.Request().Context(), claims.TenantID)
+	if err != nil {
+		return echo.NewHTTPError(http.StatusInternalServerError, "operation failed")
+	}
+	return c.JSON(http.StatusOK, map[string]any{"items": items})
+}
+
+type deviceStatusRequest struct {
+	Status string `json:"status"`
+}
+
+func (h *Handler) setDeviceStatus(c echo.Context) error {
+	claims, err := identity.ClaimsFrom(c)
+	if err != nil {
+		return err
+	}
+	var req deviceStatusRequest
+	if err := c.Bind(&req); err != nil {
+		return echo.NewHTTPError(http.StatusBadRequest, "invalid request body")
+	}
+	if err := h.service.SetDeviceStatus(c.Request().Context(), claims.TenantID, c.Param("id"), req.Status); err != nil {
+		if errors.Is(err, ErrNotFound) {
+			return echo.NewHTTPError(http.StatusNotFound, "device not found")
+		}
+		return echo.NewHTTPError(http.StatusBadRequest, err.Error())
+	}
+	return c.JSON(http.StatusOK, map[string]string{"status": req.Status})
+}
+
+func (h *Handler) rotateDeviceKey(c echo.Context) error {
+	claims, err := identity.ClaimsFrom(c)
+	if err != nil {
+		return err
+	}
+	key, err := h.service.RotateDeviceKey(c.Request().Context(), claims.TenantID, c.Param("id"))
+	if err != nil {
+		if errors.Is(err, ErrNotFound) {
+			return echo.NewHTTPError(http.StatusNotFound, "device not found")
+		}
+		return echo.NewHTTPError(http.StatusInternalServerError, "operation failed")
+	}
+	return c.JSON(http.StatusOK, map[string]string{"device_key": key})
+}
+
+type cardRequest struct {
+	CardUID   string `json:"card_uid"`
+	StudentID string `json:"student_id"`
+	TeacherID string `json:"teacher_id"`
+}
+
+func (h *Handler) addCard(c echo.Context) error {
+	claims, err := identity.ClaimsFrom(c)
+	if err != nil {
+		return err
+	}
+	var req cardRequest
+	if err := c.Bind(&req); err != nil {
+		return echo.NewHTTPError(http.StatusBadRequest, "invalid request body")
+	}
+	card, err := h.service.AddCard(c.Request().Context(), claims.TenantID, req.CardUID, req.StudentID, req.TeacherID)
+	if err != nil {
+		return echo.NewHTTPError(http.StatusBadRequest, err.Error())
+	}
+	return c.JSON(http.StatusCreated, map[string]any{"card": card})
+}
+
+func (h *Handler) listCards(c echo.Context) error {
+	claims, err := identity.ClaimsFrom(c)
+	if err != nil {
+		return err
+	}
+	items, err := h.service.ListCards(c.Request().Context(), claims.TenantID)
+	if err != nil {
+		return echo.NewHTTPError(http.StatusInternalServerError, "operation failed")
+	}
+	return c.JSON(http.StatusOK, map[string]any{"items": items})
+}
+
+func (h *Handler) removeCard(c echo.Context) error {
+	claims, err := identity.ClaimsFrom(c)
+	if err != nil {
+		return err
+	}
+	if err := h.service.RemoveCard(c.Request().Context(), claims.TenantID, c.Param("id")); err != nil {
+		if errors.Is(err, ErrNotFound) {
+			return echo.NewHTTPError(http.StatusNotFound, "card not found")
+		}
+		return echo.NewHTTPError(http.StatusInternalServerError, "operation failed")
+	}
+	return c.JSON(http.StatusOK, map[string]string{"status": "removed"})
+}
+
+func (h *Handler) listTaps(c echo.Context) error {
+	claims, err := identity.ClaimsFrom(c)
+	if err != nil {
+		return err
+	}
+	items, err := h.service.ListTaps(c.Request().Context(), claims.TenantID, c.QueryParam("date"))
+	if err != nil {
+		return echo.NewHTTPError(http.StatusInternalServerError, "operation failed")
+	}
+	return c.JSON(http.StatusOK, map[string]any{"items": items})
+}
+
+type simulateTapRequest struct {
+	CardUID string `json:"card_uid"`
+}
+
+func (h *Handler) simulateTap(c echo.Context) error {
+	claims, err := identity.ClaimsFrom(c)
+	if err != nil {
+		return err
+	}
+	var req simulateTapRequest
+	if err := c.Bind(&req); err != nil || req.CardUID == "" {
+		return echo.NewHTTPError(http.StatusBadRequest, "card_uid is required")
+	}
+	result, err := h.service.SimulateTap(c.Request().Context(), claims.TenantID, req.CardUID)
+	if err != nil {
+		return echo.NewHTTPError(http.StatusInternalServerError, err.Error())
+	}
+	h.record(c, claims, "rfid_tap_simulated", "rfid_tap", req.CardUID,
+		audit.MapString("result", result.Result))
+	return c.JSON(http.StatusOK, map[string]any{"tap": result})
+}
+
+type deviceTapRequest struct {
+	CardUID string `json:"card_uid"`
+}
+
+func (h *Handler) deviceTap(c echo.Context) error {
+	deviceKey := c.Request().Header.Get("X-Device-Key")
+	var req deviceTapRequest
+	if err := c.Bind(&req); err != nil || req.CardUID == "" {
+		return echo.NewHTTPError(http.StatusBadRequest, "card_uid is required")
+	}
+	result, err := h.service.DeviceTap(c.Request().Context(), deviceKey, req.CardUID)
+	if err != nil {
+		return echo.NewHTTPError(http.StatusUnauthorized, err.Error())
+	}
+	return c.JSON(http.StatusOK, map[string]any{"tap": result})
 }
 
 func (h *Handler) record(c echo.Context, claims *auth.AccessClaims, action, entityType, entityID string, changes map[string]any) {
