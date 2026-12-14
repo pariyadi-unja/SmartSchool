@@ -102,7 +102,7 @@ func (s *Service) UpdateProfile(ctx context.Context, tenantID string, input Upda
 	}
 
 	if _, err := tx.Exec(ctx, `
-        INSERT INTO school_profiles (tenant_id, npsn, address, latitude, longitude, attendance_radius_m)
+        INSERT INTO school_profiles (tenant_id, npsn, address, latitude, longitude, attendance_radius_m, effective_days)
         VALUES ($1::uuid, NULLIF($2, ''), NULLIF($3, ''),
                 CASE WHEN $6 THEN $4::double precision END,
                 CASE WHEN $6 THEN $5::double precision END,
