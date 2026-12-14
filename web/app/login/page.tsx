@@ -15,7 +15,7 @@ export default function LoginPage() {
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
-    if (ready && user) router.replace("/");
+    if (ready && user) router.replace("/dashboard");
   }, [ready, user, router]);
 
   const submit = async (e: React.FormEvent) => {
@@ -24,7 +24,7 @@ export default function LoginPage() {
     setError(null);
     try {
       await signIn(username.trim(), password);
-      router.replace("/");
+      router.replace("/dashboard");
     } catch (err) {
       setError(errMsg(err));
     } finally {

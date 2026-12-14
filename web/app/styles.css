@@ -26,6 +26,8 @@ h2 { font-size: 1rem; font-weight: 650; margin: 0; }
 .brand { color: var(--accent); font-size: 0.72rem; font-weight: 800; letter-spacing: 0.2em; margin: 0 0 1.2rem; }
 .sidebar nav { display: flex; flex-direction: column; gap: 2px; }
 .sidebar nav a { border-radius: 8px; color: var(--muted); font-size: 0.88rem; padding: 0.5rem 0.7rem; }
+.soon-item { align-items: center; border-radius: 8px; color: var(--muted); display: flex; font-size: 0.82rem; justify-content: space-between; opacity: 0.55; padding: 0.5rem 0.7rem; }
+.soon-badge { border: 1px solid var(--line); border-radius: 999px; color: var(--accent); font: 700 0.58rem/1 system-ui, sans-serif; font-style: normal; letter-spacing: 0.06em; padding: 0.15rem 0.4rem; text-transform: uppercase; }
 .sidebar nav a:hover { background: var(--panel); color: var(--ink); }
 .sidebar nav a.active { background: var(--panel); color: var(--accent); }
 

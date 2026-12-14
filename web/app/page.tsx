@@ -1,60 +1,209 @@
-"use client";
-
+import "./landing.css";
 import Link from "next/link";
-import { RequireAuth, useAuth } from "@/lib/auth";
-import { Shell } from "@/components/shell";
-import { Panel, useData } from "@/components/ui";
-import { api } from "@/lib/api";
 
-type ListResult = { items: any[]; total: number };
+const FEATURES = [
+  { tag: "live", label: "Tersedia", title: "Presensi GPS + Foto", body: "Kehadiran guru dan siswa tercatat dengan koordinat yang divalidasi server serta bukti foto. Saat jaringan sekolah lesu, presensi tetap masuk antrean dan terkirim sendiri." },
+  { tag: "live", label: "Tersedia", title: "Akademik & Jadwal", body: "Tahun ajaran, rombel, dan jadwal mengajar dengan penahan bentrok otomatis. Mengganti guru berhalangan hanya butuh dua klik." },
+  { tag: "live", label: "Tersedia", title: "Absensi Kelas & Rekap", body: "Satu rombel selesai diabsen kurang dari satu menit. Rekap bulanan per siswa dan per kelas siap diekspor kapan saja." },
+  { tag: "live", label: "Tersedia", title: "Nilai & E-Rapor", body: "Tugas dan ulangan harian mengalir menjadi rapor semester, lengkap dengan ringkasan kehadiran, siap dicetak." },
+  { tag: "live", label: "Tersedia", title: "Ujian CBT", body: "Timer dihitung di server, kunci jawaban tidak pernah dikirim ke perangkat siswa, dan soal pilihan ganda dinilai otomatis." },
+  { tag: "live", label: "Tersedia", title: "LMS", body: "Materi dan tugas dengan lampiran dokumen; siswa mengumpulkan pekerjaan langsung dari ponselnya." },
+  { tag: "live", label: "Tersedia", title: "PPDB Online", body: "Pendaftaran tanpa akun, status bisa dicek dengan nomor registrasi, dan akun siswa terbentuk otomatis saat daftar ulang." },
+  { tag: "live", label: "Tersedia", title: "Keuangan", body: "Tagihan SPP diterbitkan per rombel, pembayaran boleh dicicil, dan status lunas berubah sendiri." },
+  { tag: "live", label: "Tersedia", title: "Kesiswaan & BK", body: "Catatan konseling terjaga kerahasiaannya untuk guru BK, sementara poin pelanggaran dan penghargaan terekam rapi." },
+  { tag: "live", label: "Tersedia", title: "Portal Wali", body: "Orang tua menerima pemberitahuan ketika anak tercatat tidak hadir, tanpa perlu menunggu laporan bulanan." },
+];
 
-function Dashboard() {
-  const { user } = useAuth();
-  const students = useData<ListResult>(() => api("/students?limit=1"), "");
-  const teachers = useData<ListResult>(() => api("/teachers"), "");
-  const groups = useData<{ items: any[] }>(() => api("/class-groups"), "");
-  const subjects = useData<{ items: any[] }>(() => api("/subjects"), "");
-  const semester = useData<{ semester: any }>(() => api("/semesters/active"), "");
-  const year = useData<{ items: any[] }>(() => api("/academic-years"), "");
+const METHODS = [
+  { icon: "📍", status: "live", label: "Tersedia", title: "GPS + Foto Selfie", body: "Tanpa perangkat apa pun: ponsel guru dan siswa menjadi alat presensi, divalidasi radius di sisi server." },
+  { icon: "📶", status: "soon", label: "Segera", title: "Kartu RFID", body: "Mesin tap di gerbang sekolah mengirim data lewat MQTT; desainnya sudah disiapkan sejak awal." },
+  { icon: "🙂", status: "plan", label: "Rencana", title: "Pengenalan Wajah", body: "Opt-in dengan persetujuan orang tua sesuai ketentuan data biometrik UU PDP, selalu dengan alternatif presensi lain." },
+];
 
-  const activeYear = year.data?.items.find((y) => y.is_active);
+const ROLES = [
+  { name: "Superadmin", desc: "Kendali penuh sistem dan konfigurasi." },
+  { name: "Operator TU", desc: "Master data, akun, rekap, PPDB." },
+  { name: "Kepala Sekolah", desc: "Pantauan menyeluruh, semua laporan." },
+  { name: "Guru", desc: "Absensi kelas, nilai, LMS, CBT." },
+  { name: "Siswa", desc: "Presensi, tugas, ujian, e-rapor." },
+  { name: "Wali / Ortu", desc: "Kabar presensi dan tagihan anak." },
+  { name: "Guru BK", desc: "Konseling rahasia dan poin tata tertib." },
+  { name: "Bendahara", desc: "Tagihan SPP dan pembayaran." },
+];
 
+const STEPS = [
+  { n: "01", title: "Ceritakan kebutuhan", body: "Kami petakan modul yang benar-benar dipakai sekolah Anda." },
+  { n: "02", title: "Pilot terbatas", body: "Dua kelas mencoba lebih dulu, data lama kami bantu impor." },
+  { n: "03", title: "Pelatihan", body: "Operator dan guru dilatih sampai input harian terasa ringan." },
+  { n: "04", title: "Sekolah penuh", body: "Seluruh rombel beroperasi, pendampingan tetap terbuka." },
+];
+
+const FAQS = [
+  { q: "Apakah sekolah harus menyediakan server sendiri?", a: "Tidak. Sistem berjalan di server yang sudah dikelola dengan pencadangan harian otomatis. Sekolah cukup membuka peramban — tanpa instalasi khusus." },
+  { q: "Bagaimana kalau internet sekolah sering terputus?", a: "Presensi mobile dirancang offline-first: catatan masuk antrean di perangkat dan terkirim otomatis begitu koneksi kembali, tanpa data hilang. Presensi manual lewat web tetap tersedia sebagai cadangan." },
+  { q: "Bagaimana perlindungan data foto dan lokasi presensi?", a: "Kami mengikuti UU PDP: foto hanya untuk verifikasi, koordinat dicatat saat presensi saja (bukan pelacakan), akses dibatasi per peran, dan foto dibersihkan otomatis sesuai masa retensi." },
+  { q: "Apakah harus membeli perangkat presensi?", a: "Tidak untuk memulai. GPS + foto memakai ponsel yang sudah ada. Mesin kartu RFID bersifat opsional dan dapat ditambahkan kemudian tanpa mengubah sistem." },
+  { q: "Berapa biayanya?", a: "Sesuai modul yang dipilih dan skala sekolah. Untuk pilot dan sekolah mitra awal, skema biaya dibahas langsung saat konsultasi." },
+];
+
+export default function LandingPage() {
   return (
-    <Shell title={`Selamat datang, ${user?.display_name}`} subtitle="Ringkasan operasional sekolah">
-      <div className="cards">
-        <div className="card"><p className="muted">Siswa aktif</p><p className="big">{students.data?.total ?? "—"}</p></div>
-        <div className="card"><p className="muted">Guru</p><p className="big">{teachers.data?.items.length ?? "—"}</p></div>
-        <div className="card"><p className="muted">Rombel</p><p className="big">{groups.data?.items.length ?? "—"}</p></div>
-        <div className="card"><p className="muted">Mata pelajaran</p><p className="big">{subjects.data?.items.length ?? "—"}</p></div>
-      </div>
-
-      <Panel title="Semester berjalan">
-        {semester.error ? (
-          <p className="muted">Belum ada semester aktif — atur di halaman Tahun Ajaran.</p>
-        ) : (
-          <p>
-            <strong>{activeYear?.name ?? "—"}</strong> · semester {semester.data?.semester.name === "odd" ? "ganjil" : "genap"}{" "}
-            ({semester.data?.semester.starts_on} → {semester.data?.semester.ends_on})
-          </p>
-        )}
-      </Panel>
-
-      <Panel title="Aksi cepat">
-        <div style={{ display: "flex", flexWrap: "wrap", gap: "0.6rem" }}>
-          <Link className="btn ghost" href="/attendance">Input absensi hari ini</Link>
-          <Link className="btn ghost" href="/attendance/summary">Lihat rekap bulanan</Link>
-          <Link className="btn ghost" href="/submissions">Presensi GPS terbaru</Link>
-          <Link className="btn ghost" href="/students">Impor data siswa</Link>
+    <div className="lp">
+      <header className="lp-top">
+        <p className="lp-brand">SMART SCHOOL<em>.</em></p>
+        <nav className="lp-nav">
+          <a href="#fitur">Fitur</a>
+          <a href="#presensi">Metode Presensi</a>
+          <a href="#peran">Peran</a>
+          <a href="#mulai">Cara Mulai</a>
+          <a href="#faq">Tanya Jawab</a>
+        </nav>
+        <div className="lp-actions">
+          <Link className="lp-btn ghost" href="/login">Masuk</Link>
+          <a className="lp-btn" href="#mulai">Minta Demo</a>
         </div>
-      </Panel>
-    </Shell>
-  );
-}
+      </header>
 
-export default function HomePage() {
-  return (
-    <RequireAuth>
-      <Dashboard />
-    </RequireAuth>
+      <section className="lp-hero">
+        <span className="lp-stamp">UAT PILOT<br />SEKOLAH MITRA</span>
+        <p className="lp-kicker">Administrasi · Akademik · Presensi · Keuangan</p>
+        <h1>Sekolah tertata, kehadiran tercatat, orang tua tenang.</h1>
+        <p className="lp-lead">
+          Smart School menyatukan administrasi, akademik, pembelajaran, presensi, dan keuangan
+          dalam satu aplikasi — dirancang untuk koneksi sekolah yang tidak selalu sempurna,
+          dan dibangun tunduk pada UU Pelindungan Data Pribadi sejak hari pertama.
+        </p>
+        <div className="lp-hero-cta">
+          <Link className="lp-btn" href="/login">Masuk ke Backoffice</Link>
+          <a className="lp-btn ghost" href="#fitur">Jelajahi Fitur</a>
+        </div>
+        <div className="lp-trust">
+          <span>Offline-first</span>
+          <span>Server-side validation</span>
+          <span>Siap UU PDP</span>
+          <span>Modular</span>
+        </div>
+      </section>
+
+      <section className="lp-stats">
+        <div><strong>10</strong><span>Modul inti aktif</span></div>
+        <div><strong>8</strong><span>Peran akses</span></div>
+        <div><strong>3</strong><span>Jalur presensi</span></div>
+        <div><strong>1</strong><span>Sumber data</span></div>
+      </section>
+
+      <section className="lp-section" id="fitur">
+        <p className="lp-num">01 — FITUR</p>
+        <h2>Sepuluh modul, satu sumber data.</h2>
+        <p className="lp-sub">
+          Dari gerbang sekolah sampai rapor. Data cukup dimasukkan sekali, lalu setiap
+          modul memakainya bersama — absensi mengalir ke rekap, nilai mengalir ke rapor,
+          pendaftar PPDB menjadi akun siswa.
+        </p>
+        <div className="lp-cards">
+          {FEATURES.map((f) => (
+            <article className="lp-card" key={f.title}>
+              <span className="lp-tag live">{f.label}</span>
+              <h3>{f.title}</h3>
+              <p>{f.body}</p>
+            </article>
+          ))}
+        </div>
+      </section>
+
+      <section className="lp-section" id="presensi">
+        <p className="lp-num">02 — METODE PRESENSI</p>
+        <h2>Mulai tanpa alat, tumbuh ke perangkat.</h2>
+        <p className="lp-sub">
+          Semua jalur presensi bermuara ke satu rekap. Sekolah boleh memulai dengan yang
+          paling sederhana lalu menambah perangkat saat dirasa perlu.
+        </p>
+        <div className="lp-methods">
+          {METHODS.map((m) => (
+            <article className="lp-method" key={m.title}>
+              <span className="lp-icon" aria-hidden>{m.icon}</span>
+              <h3>{m.title}</h3>
+              <span className={`lp-tag ${m.status}`}>{m.label}</span>
+              <p>{m.body}</p>
+            </article>
+          ))}
+        </div>
+      </section>
+
+      <section className="lp-section" id="peran">
+        <p className="lp-num">03 — PERAN</p>
+        <h2>Delapan peran, satu kebenaran data.</h2>
+        <p className="lp-sub">
+          Setiap orang hanya melihat yang menjadi tanggung jawabnya — dan setiap perubahan
+          data penting meninggalkan jejak audit.
+        </p>
+        <div className="lp-roles">
+          {ROLES.map((r) => (
+            <div className="lp-role" key={r.name}>
+              <strong>{r.name}</strong>
+              <p>{r.desc}</p>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      <section className="lp-section" id="mulai">
+        <p className="lp-num">04 — CARA MULAI</p>
+        <h2>Dari percakapan ke sekolah penuh.</h2>
+        <p className="lp-sub">
+          Sekolah tidak perlu menyiapkan tim IT. Pilot dimulai dari dua kelas, bukan seluruh
+          sekolah sekaligus.
+        </p>
+        <div className="lp-steps">
+          {STEPS.map((s) => (
+            <div className="lp-step" key={s.n}>
+              <em>{s.n}</em>
+              <h3 style={{ fontSize: "1.1rem", margin: "0.5rem 0 0.4rem" }}>{s.title}</h3>
+              <p>{s.body}</p>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      <section className="lp-section" id="faq">
+        <p className="lp-num">05 — TANYA JAWAB</p>
+        <h2>Pertanyaan yang paling sering masuk.</h2>
+        <div className="lp-faq">
+          {FAQS.map((f) => (
+            <details key={f.q}>
+              <summary>{f.q}</summary>
+              <p>{f.a}</p>
+            </details>
+          ))}
+        </div>
+      </section>
+
+      <section className="lp-cta">
+        <p className="lp-num" style={{ textAlign: "center" }}>SIAP MULAI?</p>
+        <h2>Coba langsung dengan akun pilot.</h2>
+        <p>Beri tahu kami peran yang ingin Anda coba — kami siapkan akun dan data demo.</p>
+        <div className="lp-hero-cta" style={{ justifyContent: "center" }}>
+          <Link className="lp-btn stamp" href="/login">Masuk Backoffice</Link>
+          <a className="lp-btn ghost" href="#mulai">Minta Demo</a>
+        </div>
+      </section>
+
+      <footer className="lp-footer">
+        <div>
+          <strong>SMART SCHOOL.</strong>
+          <p style={{ margin: "0.3rem 0 0", maxWidth: "40ch" }}>
+            Sistem informasi sekolah terintegrasi buatan Indonesia — web, mobile, dan
+            presensi modern dalam satu platform.
+          </p>
+        </div>
+        <nav>
+          <a href="#fitur">Fitur</a>
+          <a href="#presensi">Presensi</a>
+          <a href="#faq">Tanya Jawab</a>
+          <Link href="/login">Masuk</Link>
+        </nav>
+        <p style={{ margin: 0 }}>© 2026 Smart School</p>
+      </footer>
+    </div>
   );
 }
