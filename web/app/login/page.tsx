@@ -52,9 +52,6 @@ export default function LoginPage() {
           <button className="btn" disabled={busy}>
             {busy ? "Memproses…" : "Masuk"}
           </button>
-          <p className="muted" style={{ fontSize: "0.75rem", margin: 0 }}>
-            Development: superadmin / admin123
-          </p>
         </div>
       </form>
     </main>
